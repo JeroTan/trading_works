@@ -74,3 +74,7 @@ export interface CandleResponse {
   interval: CandleInterval;
   candles: Candle[];
 }
+
+export interface MarketWatchResponse {
+  quotes: MarketQuote[];
+}

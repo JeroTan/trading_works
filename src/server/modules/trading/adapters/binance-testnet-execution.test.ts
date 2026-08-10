@@ -48,6 +48,28 @@ describe('BinanceTestnetExecutionAdapter', () => {
     expect(postCount).toBe(1);
     expect(queryCount).toBe(2);
   });
+
+  it('retains a missing ambiguous order through reconciliation grace', async () => {
+    let nowMs = fixedNow().getTime();
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') throw new TypeError('socket closed');
+      return new Response('{"code":-2013,"msg":"Order does not exist."}', { status: 400 });
+    });
+    const adapter = new BinanceTestnetExecutionAdapter({
+      apiKey: 'key',
+      apiSecret: 'secret',
+      fetch: fetcher,
+      now: () => new Date(nowMs),
+      createClientOrderId: () => 'tw-order-grace',
+    });
+
+    await expect(
+      adapter.placeOrder({ side: 'buy', symbol: 'BTCUSDT', quoteAmount: 100, referencePrice: 50 }),
+    ).rejects.toThrow('outcome is unknown');
+    await expect(adapter.reconcilePending()).rejects.toThrow('reconciliation grace');
+    nowMs += 31_000;
+    await expect(adapter.reconcilePending()).resolves.toEqual([]);
+  });
 });
 
 const fixedNow = () => new Date('2026-08-10T07:00:00.000Z');

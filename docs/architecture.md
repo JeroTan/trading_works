@@ -24,7 +24,7 @@ Ports exist only where behavior varies: production-like external adapter plus in
 
 MVP never submits mainnet orders. Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. AI can inspect read-only tools; it cannot start trading, change risk, select markets, or place orders. Loss Limit changes session to `halted`, blocks entries, and liquidates Positions; failed exits remain on close-only retry.
 
-Testnet orders carry stable client order IDs. Ambiguous network outcomes remain pending and reconcile before every later cycle, even if entry signal disappears. Pause waits for active execution and reconciliation before returning its final snapshot.
+Testnet orders carry stable client order IDs. Ambiguous network outcomes remain pending, observe a minimum 30-second negative-query grace, and reconcile before every later cycle even if entry signal disappears. Pause waits for active execution and reconciliation before returning its final snapshot; unresolved outcomes keep session running rather than claim a settled pause.
 
 ## Companion timing
 

@@ -53,6 +53,7 @@ class InMemoryTradingEngine implements TradingEngine {
   private haltReason: string | null = null;
   private cancelSchedule: (() => void) | null = null;
   private activeCycle: Promise<TradingSnapshot> | null = null;
+  private controlQueue: Promise<void> = Promise.resolve();
 
   constructor(dependencies: TradingEngineDependencies) {
     this.marketData = dependencies.marketData;
@@ -65,7 +66,15 @@ class InMemoryTradingEngine implements TradingEngine {
     this.startingEquity = this.cashBalance;
   }
 
-  async start() {
+  start() {
+    return this.enqueueControl(() => this.startTransition());
+  }
+
+  pause() {
+    return this.enqueueControl(() => this.pauseTransition());
+  }
+
+  private async startTransition() {
     if (this.status === 'running') return this.snapshot();
     if (this.status === 'halted' && this.positions.length > 0) {
       throw new Error('Cannot start a new session while Loss Limit exits remain open.');
@@ -87,7 +96,7 @@ class InMemoryTradingEngine implements TradingEngine {
     return snapshot;
   }
 
-  async pause() {
+  private async pauseTransition() {
     if (this.status === 'running') {
       this.status = 'paused';
       if (this.activeCycle) await this.activeCycle;
@@ -102,6 +111,12 @@ class InMemoryTradingEngine implements TradingEngine {
       this.record('session_paused', 'Trading paused by user. Open positions remain visible but are not monitored while paused.');
     }
     return this.snapshot();
+  }
+
+  private enqueueControl(operation: () => Promise<TradingSnapshot>) {
+    const result = this.controlQueue.then(operation, operation);
+    this.controlQueue = result.then(() => undefined, () => undefined);
+    return result;
   }
 
   configure(configuration: Partial<TradingConfiguration>) {

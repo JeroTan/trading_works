@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 
+import type { MarketWatchResponse } from '@/contracts/trading';
 import { getTradingRuntime } from '@/server/bootstrap/trading-runtime';
 import { errorMessage, json, problem } from '@/server/http/responses';
 
@@ -21,7 +22,8 @@ export const GET: APIRoute = async ({ url }) => {
       universe: symbols?.length ? symbols : 'auto',
       lookbackMinutes: parsed.data.lookback,
     });
-    return json({ quotes });
+    const response: MarketWatchResponse = { quotes: quotes.map((quote) => ({ ...quote })) };
+    return json(response);
   } catch (error) {
     return problem(errorMessage(error), 502);
   }

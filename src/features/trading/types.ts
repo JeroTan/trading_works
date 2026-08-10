@@ -4,6 +4,7 @@ export type {
   CandleResponse,
   ExecutionMode,
   MarketQuote,
+  MarketWatchResponse,
   PayoutDestination,
   Position,
   TradingActivity,

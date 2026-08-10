@@ -134,11 +134,12 @@ describe('TradingEngine', () => {
     const marketData = new DeferredMarketData();
     const engine = createTradingEngine({ marketData, execution: new RecordingExecution(), now: fixedNow });
 
-    const starting = engine.start();
+    await engine.start();
+    const cycling = engine.runCycle();
     await marketData.requested;
     const pausing = engine.pause();
     marketData.resolve([quote('BTCUSDT', 100, 4)]);
-    await Promise.all([starting, pausing]);
+    await Promise.all([cycling, pausing]);
 
     expect(engine.snapshot()).toMatchObject({ status: 'paused', positions: [] });
   });
@@ -164,6 +165,26 @@ describe('TradingEngine', () => {
     const [, pausedSnapshot] = await Promise.all([starting, pausing]);
 
     expect(pausedSnapshot).toMatchObject({ status: 'paused', positions: [{ symbol: 'BTCUSDT' }] });
+  });
+
+  it('serializes a concurrent restart behind the pending pause transition', async () => {
+    const execution = new DeferredBuyExecution();
+    const engine = createTradingEngine({
+      marketData: new SequenceMarketData([[], [quote('BTCUSDT', 100, 4)]]),
+      execution,
+      now: fixedNow,
+    });
+
+    await engine.start();
+    const cycling = engine.runCycle();
+    await execution.requested;
+    const pausing = engine.pause();
+    const restarting = engine.start();
+    execution.resolve();
+    const [, pausedSnapshot, restartedSnapshot] = await Promise.all([cycling, pausing, restarting]);
+
+    expect(pausedSnapshot.status).toBe('paused');
+    expect(restartedSnapshot.status).toBe('running');
   });
 
   it('tracks an ambiguous buy on the next cycle even after its signal disappears', async () => {
@@ -282,6 +303,7 @@ class HeldPositionMarketData implements MarketDataPort {
 }
 
 class DeferredMarketData implements MarketDataPort {
+  private scan = 0;
   private signalRequested!: () => void;
   private resolveQuotes!: (quotes: Awaited<ReturnType<MarketDataPort['scanMarkets']>>) => void;
   readonly requested = new Promise<void>((resolve) => {
@@ -292,6 +314,8 @@ class DeferredMarketData implements MarketDataPort {
   });
 
   scanMarkets() {
+    this.scan += 1;
+    if (this.scan === 1) return Promise.resolve([]);
     this.signalRequested();
     return this.quotes;
   }

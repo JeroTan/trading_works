@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 
+import type { CandleResponse } from '@/contracts/trading';
 import { getTradingRuntime } from '@/server/bootstrap/trading-runtime';
 import { errorMessage, json, problem } from '@/server/http/responses';
 
@@ -19,7 +20,12 @@ export const GET: APIRoute = async ({ url }) => {
       parsed.data.interval,
       parsed.data.limit,
     );
-    return json({ symbol: parsed.data.symbol.toUpperCase(), interval: parsed.data.interval, candles });
+    const response: CandleResponse = {
+      symbol: parsed.data.symbol.toUpperCase(),
+      interval: parsed.data.interval,
+      candles: candles.map((candle) => ({ ...candle })),
+    };
+    return json(response);
   } catch (error) {
     return problem(errorMessage(error), 502);
   }

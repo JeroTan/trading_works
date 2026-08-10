@@ -26,7 +26,10 @@ interface BinanceOrderResponse {
 interface PendingOrder {
   clientOrderId: string;
   request: OrderRequest;
+  createdAtMs: number;
 }
+
+const RECONCILIATION_GRACE_MS = 30_000;
 
 export class BinanceTestnetExecutionAdapter implements ExecutionPort {
   private readonly apiKey: string;
@@ -57,6 +60,9 @@ export class BinanceTestnetExecutionAdapter implements ExecutionPort {
         this.pendingOrders.delete(pendingKey);
         return fill;
       }
+      if (!this.canSettleMissing(pending)) {
+        throw new Error('Binance Spot Testnet order outcome remains unknown during reconciliation grace.');
+      }
       this.pendingOrders.delete(pendingKey);
     }
 
@@ -75,7 +81,8 @@ export class BinanceTestnetExecutionAdapter implements ExecutionPort {
 
     const signature = createHmac('sha256', this.apiSecret).update(parameters.toString()).digest('hex');
     parameters.set('signature', signature);
-    this.pendingOrders.set(pendingKey, { clientOrderId, request });
+    const pendingOrder = { clientOrderId, request, createdAtMs: this.now().getTime() };
+    this.pendingOrders.set(pendingKey, pendingOrder);
     let response: Response;
     try {
       response = await this.fetcher(`${this.baseUrl}/api/v3/order`, {
@@ -85,7 +92,7 @@ export class BinanceTestnetExecutionAdapter implements ExecutionPort {
         signal: AbortSignal.timeout(10_000),
       });
     } catch (error) {
-      const reconciled = await this.findOrder({ clientOrderId, request });
+      const reconciled = await this.findOrder(pendingOrder);
       if (reconciled) {
         const fill = orderToFill(reconciled, request);
         this.pendingOrders.delete(pendingKey);
@@ -96,7 +103,7 @@ export class BinanceTestnetExecutionAdapter implements ExecutionPort {
     if (!response.ok) {
       const body = await response.text();
       if (response.status >= 500) {
-        const reconciled = await this.findOrder({ clientOrderId, request });
+        const reconciled = await this.findOrder(pendingOrder);
         if (reconciled) {
           const fill = orderToFill(reconciled, request);
           this.pendingOrders.delete(pendingKey);
@@ -118,6 +125,9 @@ export class BinanceTestnetExecutionAdapter implements ExecutionPort {
     for (const [pendingKey, pending] of this.pendingOrders) {
       const order = await this.findOrder(pending);
       if (!order) {
+        if (!this.canSettleMissing(pending)) {
+          throw new Error('Binance Spot Testnet order outcome remains unknown during reconciliation grace.');
+        }
         this.pendingOrders.delete(pendingKey);
         continue;
       }
@@ -146,6 +156,10 @@ export class BinanceTestnetExecutionAdapter implements ExecutionPort {
     const body = await response.text();
     if (response.status === 400 && /"code"\s*:\s*-2013/.test(body)) return null;
     throw new Error(`Binance Spot Testnet reconciliation failed (${response.status}): ${body.slice(0, 200)}`);
+  }
+
+  private canSettleMissing(pending: PendingOrder) {
+    return this.now().getTime() - pending.createdAtMs >= RECONCILIATION_GRACE_MS;
   }
 
   private headers() {
