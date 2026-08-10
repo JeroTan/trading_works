@@ -346,9 +346,14 @@ class InMemoryTradingEngine implements TradingEngine {
       .slice(0, Math.max(0, capacity));
 
     for (const quote of candidates) {
-      const entryOrderSize = calculateEntryOrderSize(this.configuration, this.cashBalance);
       if (this.status !== 'running') break;
-      if (entryOrderSize <= 0 || this.cashBalance < entryOrderSize) break;
+      const dynamicOrderSize = calculateEntryOrderSize(this.configuration, this.cashBalance);
+      const exchangeMinimum = this.configuration.positionSizingMode === 'dynamic'
+        ? await this.execution.minimumBuyQuoteAmount?.(quote.symbol) ?? 0
+        : 0;
+      const entryOrderSize = Math.max(dynamicOrderSize, exchangeMinimum);
+      if (entryOrderSize <= 0) break;
+      if (entryOrderSize > this.configuration.orderSize || this.cashBalance < entryOrderSize) continue;
       const fill = await this.execution.placeOrder({
         side: 'buy',
         symbol: quote.symbol,

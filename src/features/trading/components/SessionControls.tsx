@@ -157,7 +157,7 @@ export function SessionControls({ snapshot, pending, displayCurrency, displayRat
               </span>
               <span id="trade-amount-help" className="sr-only">
                 {snapshot.configuration.positionSizingMode === 'dynamic'
-                  ? `One third of current cash, capped at ${snapshot.configuration.orderSize.toFixed(2)} USDT.`
+                  ? `One third of current cash. Binance minimum may raise the final Order without exceeding the ${snapshot.configuration.orderSize.toFixed(2)} USDT ceiling.`
                   : `Stored and executed as ${snapshot.configuration.orderSize.toFixed(2)} USDT.`}
               </span>
             </label>
