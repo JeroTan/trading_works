@@ -15,7 +15,7 @@ export function useTradingWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const autoUniverse = snapshot?.configuration.autoUniverse ?? true;
   const watchlistKey = snapshot?.configuration.watchlist.join(',') ?? '';
-  const lookbackMinutes = snapshot?.configuration.lookbackMinutes ?? 5;
+  const lookbackMinutes = snapshot?.configuration.lookbackMinutes ?? 2;
 
   const loadSession = useCallback(async (quiet = false) => {
     try {

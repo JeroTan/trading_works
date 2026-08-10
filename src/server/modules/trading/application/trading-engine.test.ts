@@ -315,10 +315,10 @@ describe('TradingEngine', () => {
     });
 
     expect(restored.snapshot()).toMatchObject({ status: 'paused', cashBalance: 900, positions: [{ symbol: 'BTCUSDT' }] });
-    expect(scheduler.intervals).toEqual([30_000]);
+    expect(scheduler.intervals).toEqual([12_000]);
 
     restored.configure({ recheckInterval: 20 });
-    expect(scheduler.intervals).toEqual([30_000, 15_000]);
+    expect(scheduler.intervals).toEqual([12_000, 6_000]);
   });
 
   it('backfills Fixed Sizing when restoring state written before sizing modes existed', () => {
@@ -550,7 +550,7 @@ describe('TradingEngine', () => {
     await engine.start();
     await engine.pause();
 
-    expect(scheduler.intervals).toEqual([30_000]);
+    expect(scheduler.intervals).toEqual([12_000]);
     expect(scheduler.cancelled).toBe(true);
   });
 
@@ -566,7 +566,7 @@ describe('TradingEngine', () => {
     await engine.start();
     engine.configure({ recheckInterval: 20 });
 
-    expect(scheduler.intervals).toEqual([30_000, 15_000]);
+    expect(scheduler.intervals).toEqual([12_000, 6_000]);
     expect(scheduler.cancelled).toBe(true);
   });
 

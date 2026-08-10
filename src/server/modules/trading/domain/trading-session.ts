@@ -78,7 +78,7 @@ export const defaultTradingConfiguration: TradingConfiguration = {
   positionSizingMode: 'fixed',
   orderSize: 100,
   momentumTriggerPercent: 3,
-  lookbackMinutes: 5,
+  lookbackMinutes: 2,
   recheckInterval: 10,
   stopLossPercent: 3,
   takeProfitPercent: 6,
