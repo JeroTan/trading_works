@@ -45,5 +45,5 @@ export function useDisplayCurrency() {
     }).format(value * rate);
   };
 
-  return { currency, setCurrency, format };
+  return { currency, rate: rates[currency], setCurrency, format };
 }

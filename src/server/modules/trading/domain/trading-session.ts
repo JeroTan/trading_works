@@ -5,12 +5,14 @@ export type { PayoutDestination } from '../../../shared/domain/payout-destinatio
 
 export type TradingStatus = 'paused' | 'running' | 'halted';
 export type ExecutionMode = 'paper' | 'testnet' | 'mainnet-readonly' | 'mainnet-live';
+export type PositionSizingMode = 'fixed' | 'dynamic';
 
 export interface TradingConfiguration {
   lossLimitPercent: number;
   autoUniverse: boolean;
   watchlist: string[];
   payoutDestination: PayoutDestination;
+  positionSizingMode: PositionSizingMode;
   orderSize: number;
   momentumTriggerPercent: number;
   lookbackMinutes: number;
@@ -73,6 +75,7 @@ export const defaultTradingConfiguration: TradingConfiguration = {
   autoUniverse: true,
   watchlist: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
   payoutDestination: 'binance',
+  positionSizingMode: 'fixed',
   orderSize: 100,
   momentumTriggerPercent: 3,
   lookbackMinutes: 5,

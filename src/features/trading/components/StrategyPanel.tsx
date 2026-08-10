@@ -108,7 +108,6 @@ export function StrategyPanel({ configuration, pending, onUpdate }: StrategyPane
         </summary>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <NumberField label="Move trigger" value={configuration.momentumTriggerPercent} suffix="%" min={0.1} max={100} step={0.1} disabled={pending} onCommit={(value) => onUpdate({ momentumTriggerPercent: value })} />
-          <NumberField label="Order size" value={configuration.orderSize} suffix="USDT" min={10} max={100000} step={10} disabled={pending} onCommit={(value) => onUpdate({ orderSize: value })} />
           <NumberField label="Stop Loss" value={configuration.stopLossPercent} suffix="%" min={0.1} max={50} step={0.1} disabled={pending} onCommit={(value) => onUpdate({ stopLossPercent: value })} />
           <NumberField label="Take Profit" value={configuration.takeProfitPercent} suffix="%" min={0.1} max={200} step={0.1} disabled={pending} onCommit={(value) => onUpdate({ takeProfitPercent: value })} />
           <NumberField label="Checks per window" value={configuration.recheckInterval} suffix="times" min={1} max={60} step={1} disabled={pending} onCommit={(value) => onUpdate({ recheckInterval: value })} />

@@ -12,7 +12,7 @@ import { StrategyPanel } from './StrategyPanel';
 
 export function TradingWorkspace() {
   const workspace = useTradingWorkspace();
-  const { format } = useDisplayCurrency();
+  const { currency, rate, format } = useDisplayCurrency();
 
   if (workspace.isLoading && !workspace.snapshot) return <WorkspaceSkeleton />;
   if (!workspace.snapshot) {
@@ -45,8 +45,10 @@ export function TradingWorkspace() {
       <SessionControls
         snapshot={snapshot}
         pending={workspace.pending}
+        displayCurrency={currency}
+        displayRate={rate}
         onControl={workspace.control}
-        onLossLimit={(lossLimitPercent) => workspace.configure({ lossLimitPercent })}
+        onConfiguration={workspace.configure}
       />
 
       {snapshot.account ? (

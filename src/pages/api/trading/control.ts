@@ -6,6 +6,7 @@ import { getCompanionRuntime } from '@/server/bootstrap/companion-runtime';
 import { errorMessage, json, problem } from '@/server/http/responses';
 import { toTradingSnapshotContract } from '@/server/http/trading-mappers';
 import { assessMainnetLiveStart } from '@/server/modules/trading/application/mainnet-live-start-policy';
+import { calculateEntryOrderSize } from '@/shared/domain/entry-sizing';
 
 const controlSchema = z.object({ action: z.enum(['start', 'pause']) }).strict();
 
@@ -27,7 +28,9 @@ export const POST: APIRoute = async ({ request }) => {
       if (!account) return problem('Production Account Observation is unavailable.', 409);
       const assessment = assessMainnetLiveStart({
         account,
-        orderSize: current.configuration.orderSize,
+        entryOrderSize: account.status === 'connected'
+          ? calculateEntryOrderSize(current.configuration, account.spotAvailableUsdt)
+          : 0,
         freshProcess: current.startedAt === null,
         trackedPositionCount: current.positions.length,
       });

@@ -39,6 +39,25 @@ describe('TradingEngine', () => {
     expect(result).toMatchObject({ executionMode: 'mainnet-live', cashBalance: 10 });
   });
 
+  it('sizes Dynamic entries at one third of current Session Cash under Order Amount ceiling', async () => {
+    const execution = new RecordingExecution();
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 50_000, 4)]),
+      execution,
+      executionMode: 'mainnet-live',
+      initialBalance: 0,
+      now: fixedNow,
+    });
+    engine.configure({ positionSizingMode: 'dynamic', orderSize: 10, maxOpenPositions: 1 });
+
+    engine.synchronizeCashBalance(20.56);
+    await engine.start();
+
+    expect(execution.requests).toEqual([
+      { side: 'buy', symbol: 'BTCUSDT', quoteAmount: 6.85, referencePrice: 50_000 },
+    ]);
+  });
+
   it('enforces server risk ceilings for mainnet live configuration', () => {
     const engine = createTradingEngine({
       marketData: new StaticMarketData([]),
@@ -300,6 +319,26 @@ describe('TradingEngine', () => {
 
     restored.configure({ recheckInterval: 20 });
     expect(scheduler.intervals).toEqual([30_000, 15_000]);
+  });
+
+  it('backfills Fixed Sizing when restoring state written before sizing modes existed', () => {
+    const repository = new InMemoryTradingStateRepository();
+    createTradingEngine({
+      marketData: new StaticMarketData([]),
+      execution: new RecordingExecution(),
+      stateRepository: repository,
+      now: fixedNow,
+    });
+    delete (repository.state!.configuration as { positionSizingMode?: unknown }).positionSizingMode;
+
+    const restored = createTradingEngine({
+      marketData: new StaticMarketData([]),
+      execution: new RecordingExecution(),
+      stateRepository: repository,
+      now: fixedNow,
+    });
+
+    expect(restored.snapshot().configuration.positionSizingMode).toBe('fixed');
   });
 
   it('reconciles a durable Order Intent on boot even when no Position was persisted', async () => {

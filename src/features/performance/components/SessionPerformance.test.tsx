@@ -87,6 +87,7 @@ function snapshot(overrides: Partial<TradingSnapshot> = {}): TradingSnapshot {
       autoUniverse: true,
       watchlist: ['BTCUSDT'],
       payoutDestination: 'binance',
+      positionSizingMode: 'fixed',
       orderSize: 10,
       momentumTriggerPercent: 10,
       lookbackMinutes: 2,

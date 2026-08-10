@@ -73,6 +73,7 @@ function configuration(overrides: Partial<TradingConfiguration> = {}): TradingCo
     autoUniverse: true,
     watchlist: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
     payoutDestination: 'binance',
+    positionSizingMode: 'fixed',
     orderSize: 100,
     momentumTriggerPercent: 3,
     lookbackMinutes: 5,

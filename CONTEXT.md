@@ -60,6 +60,14 @@ _Avoid_: Order, coin, holding record
 The configured market-selection, entry, exit, sizing, and capacity rules applied by a Trading Session.
 _Avoid_: AI trader, GraphTrade, agent strategy
 
+**Fixed Sizing**:
+An Entry Sizing mode that uses the Operator's configured Order Amount for each new Position.
+_Avoid_: Manual trade, fixed coin quantity
+
+**Dynamic Sizing**:
+An Entry Sizing mode that uses one third of current Session Cash for the next Position without exceeding the configured Order Amount ceiling.
+_Avoid_: AI sizing, unlimited compounding
+
 **Momentum Trigger**:
 The minimum positive Directed Range that makes an eligible market an entry candidate.
 _Avoid_: Buy signal, AI signal
