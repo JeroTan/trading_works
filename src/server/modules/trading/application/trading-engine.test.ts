@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createTradingEngine } from './trading-engine';
 import type { ExecutionPort, OrderRequest } from '../ports/execution';
-import type { MarketDataPort, MarketScanRequest } from '../ports/market-data';
+import type { MarketDataPort, MarketQuote, MarketScanRequest } from '../ports/market-data';
 
 describe('TradingEngine', () => {
   it('opens a paper position when a market crosses the configured momentum trigger', async () => {
@@ -220,6 +220,141 @@ describe('TradingEngine', () => {
     expect(engine.snapshot()).toMatchObject({ cashBalance: 900, positions: [{ symbol: 'BTCUSDT' }] });
   });
 
+  it('opens only strongest candidates up to Position capacity', async () => {
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([
+        quote('BTCUSDT', 100, 4),
+        quote('ETHUSDT', 100, 6),
+        quote('SOLUSDT', 100, 5),
+      ]),
+      execution: new RecordingExecution(),
+      now: fixedNow,
+    });
+    engine.configure({ maxOpenPositions: 2 });
+
+    await engine.start();
+
+    expect(engine.snapshot()).toMatchObject({
+      cashBalance: 800,
+      positions: [{ symbol: 'ETHUSDT' }, { symbol: 'SOLUSDT' }],
+    });
+  });
+
+  it('does not open a Position when available cash is below Order Size', async () => {
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 100, 10)]),
+      execution: new RecordingExecution(),
+      initialBalance: 50,
+      now: fixedNow,
+    });
+
+    await engine.start();
+
+    expect(engine.snapshot()).toMatchObject({ cashBalance: 50, equity: 50, positions: [] });
+  });
+
+  it('closes one Position at exact Stop Loss without halting Trading Session', async () => {
+    const engine = createTradingEngine({
+      marketData: new SequenceMarketData([
+        [quote('BTCUSDT', 100, 4)],
+        [quote('BTCUSDT', 97, -3)],
+      ]),
+      execution: new RecordingExecution(),
+      now: fixedNow,
+    });
+    engine.configure({ lossLimitPercent: 50 });
+
+    await engine.start();
+    await engine.runCycle();
+
+    expect(engine.snapshot()).toMatchObject({
+      status: 'running',
+      cashBalance: 997,
+      realizedPnl: -3,
+      positions: [],
+      haltReason: null,
+    });
+  });
+
+  it('records a failed market scan and keeps Trading Session available for retry', async () => {
+    const engine = createTradingEngine({
+      marketData: new FailingMarketData(),
+      execution: new RecordingExecution(),
+      now: fixedNow,
+    });
+
+    await engine.start();
+
+    expect(engine.snapshot()).toMatchObject({ status: 'running', lastScanAt: null, positions: [] });
+    expect(engine.snapshot().activity[0]).toMatchObject({ type: 'scan_failed' });
+    expect(engine.snapshot().activity[0].message).toContain('Binance unavailable.');
+  });
+
+  it('starts a new Trading Session from post-loss equity after a flat halt', async () => {
+    const engine = createTradingEngine({
+      marketData: new SequenceMarketData([
+        [quote('BTCUSDT', 100, 4)],
+        [quote('BTCUSDT', 94, -6)],
+        [quote('BTCUSDT', 94, -6)],
+      ]),
+      execution: new RecordingExecution(),
+      now: fixedNow,
+    });
+    engine.configure({ lossLimitPercent: 0.5 });
+
+    await engine.start();
+    await engine.runCycle();
+    await engine.start();
+
+    expect(engine.snapshot()).toMatchObject({
+      status: 'running',
+      cashBalance: 994,
+      equity: 994,
+      startingEquity: 994,
+      realizedPnl: 0,
+      haltReason: null,
+    });
+  });
+
+  it('retries a failed Loss Limit exit in close-only mode until flat', async () => {
+    const engine = createTradingEngine({
+      marketData: new SequenceMarketData([
+        [quote('BTCUSDT', 100, 4)],
+        [quote('BTCUSDT', 94, -6)],
+        [quote('BTCUSDT', 94, -6)],
+      ]),
+      execution: new FailOnceSellExecution(),
+      now: fixedNow,
+    });
+    engine.configure({ lossLimitPercent: 0.5 });
+
+    await engine.start();
+    await engine.runCycle();
+    expect(engine.snapshot()).toMatchObject({ status: 'halted', positions: [{ symbol: 'BTCUSDT' }] });
+
+    await engine.runCycle();
+
+    expect(engine.snapshot()).toMatchObject({ status: 'halted', cashBalance: 994, positions: [] });
+    await expect(engine.start()).resolves.toMatchObject({ status: 'running' });
+  });
+
+  it('schedules one background cycle and cancels it when Operator pauses', async () => {
+    const scheduler = new RecordingScheduler();
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([]),
+      execution: new RecordingExecution(),
+      scheduler,
+      now: fixedNow,
+    });
+
+    await engine.start();
+    await engine.start();
+    await engine.pause();
+
+    expect(scheduler.intervals).toEqual([60_000]);
+    expect(scheduler.cancelled).toBe(true);
+  });
+
   it('rejects non-USDT Watchlist markets at the domain boundary', () => {
     const engine = createTradingEngine({ marketData: new StaticMarketData([]), execution: new RecordingExecution() });
 
@@ -408,6 +543,40 @@ class SlippageSellExecution extends RecordingExecution {
       price: 94,
       filledAt: fixedNow().toISOString(),
     });
+  }
+}
+
+class FailOnceSellExecution extends RecordingExecution {
+  private failed = false;
+
+  override placeOrder(request: OrderRequest) {
+    if (request.side === 'sell' && !this.failed) {
+      this.failed = true;
+      return Promise.reject(new Error('Temporary Testnet failure.'));
+    }
+    return super.placeOrder(request);
+  }
+}
+
+class FailingMarketData implements MarketDataPort {
+  async scanMarkets(): Promise<MarketQuote[]> {
+    throw new Error('Binance unavailable.');
+  }
+
+  async getCandles() {
+    return [];
+  }
+}
+
+class RecordingScheduler {
+  readonly intervals: number[] = [];
+  cancelled = false;
+
+  every(intervalMs: number, _task: () => Promise<void>) {
+    this.intervals.push(intervalMs);
+    return () => {
+      this.cancelled = true;
+    };
   }
 }
 

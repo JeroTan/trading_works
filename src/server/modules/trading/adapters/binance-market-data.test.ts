@@ -46,6 +46,25 @@ describe('BinanceMarketDataAdapter', () => {
     expect(quotes.map((quote) => quote.symbol)).toEqual(['BTCUSDT']);
   });
 
+  it('keeps legitimate markets whose asset name merely ends with a leveraged-token suffix', async () => {
+    const adapter = new BinanceMarketDataAdapter({
+      fetch: async (input) => {
+        const url = String(input);
+        if (url.includes('/ticker/24hr')) {
+          return jsonResponse([
+            ticker('BTCUPUSDT', 9_000_000),
+            ticker('JUPUSDT', 8_000_000),
+          ]);
+        }
+        return jsonResponse(klineRows());
+      },
+    });
+
+    const quotes = await adapter.scanMarkets({ universe: 'auto', lookbackMinutes: 5 });
+
+    expect(quotes.map((quote) => quote.symbol)).toEqual(['JUPUSDT']);
+  });
+
   it('prioritizes held positions before the bounded entry universe', async () => {
     const klineRequests: string[] = [];
     const adapter = new BinanceMarketDataAdapter({
@@ -69,6 +88,60 @@ describe('BinanceMarketDataAdapter', () => {
     expect(quotes).toHaveLength(20);
     expect(quotes[0].symbol).toBe('HELDUSDT');
     expect(klineRequests[0]).toContain('symbol=HELDUSDT');
+  });
+
+  it('bounds Auto Universe to the 12 most-liquid eligible markets', async () => {
+    const adapter = new BinanceMarketDataAdapter({
+      fetch: async (input) => {
+        const url = String(input);
+        if (url.includes('/ticker/24hr')) {
+          return jsonResponse([
+            ticker('BTCUPUSDT', 100),
+            ticker('USDCUSDT', 99),
+            ticker('ETHBTC', 98),
+            ...Array.from({ length: 14 }, (_, index) => ticker(`COIN${index}USDT`, 14 - index)),
+          ]);
+        }
+        return jsonResponse(klineRows());
+      },
+    });
+
+    const quotes = await adapter.scanMarkets({ universe: 'auto', lookbackMinutes: 5 });
+
+    expect(quotes).toHaveLength(12);
+    expect(quotes.map((quote) => quote.symbol)).toEqual(
+      Array.from({ length: 12 }, (_, index) => `COIN${index}USDT`),
+    );
+  });
+
+  it('keeps usable market observations when an unheld candidate fails', async () => {
+    const adapter = new BinanceMarketDataAdapter({
+      fetch: async (input) => {
+        const url = String(input);
+        if (url.includes('/ticker/24hr')) {
+          return jsonResponse([ticker('BTCUSDT', 2_000_000), ticker('ETHUSDT', 1_000_000)]);
+        }
+        if (url.includes('symbol=ETHUSDT')) return new Response('unavailable', { status: 503 });
+        return jsonResponse(klineRows());
+      },
+    });
+
+    const quotes = await adapter.scanMarkets({ universe: 'auto', lookbackMinutes: 5 });
+
+    expect(quotes.map((quote) => quote.symbol)).toEqual(['BTCUSDT']);
+  });
+
+  it('rejects malformed symbols before contacting Binance', async () => {
+    let requests = 0;
+    const adapter = new BinanceMarketDataAdapter({
+      fetch: async () => {
+        requests += 1;
+        return jsonResponse([]);
+      },
+    });
+
+    await expect(adapter.getCandles('BTC/USDT', '1m', 20)).rejects.toThrow('Unsupported Binance symbol');
+    expect(requests).toBe(0);
   });
 
   it('fails the cycle when held-position market data is missing', async () => {

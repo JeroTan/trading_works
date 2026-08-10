@@ -162,7 +162,9 @@ function isEligibleUsdtMarket(symbol: string) {
   if (!symbol.endsWith('USDT')) return false;
   const baseAsset = symbol.slice(0, -4);
   if (EXCLUDED_BASE_ASSETS.has(baseAsset)) return false;
-  return !LEVERAGED_SUFFIXES.some((suffix) => baseAsset.endsWith(suffix));
+  return !LEVERAGED_SUFFIXES.some(
+    (suffix) => baseAsset.endsWith(suffix) && baseAsset.length - suffix.length >= 3,
+  );
 }
 
 function percentChange(start: number, end: number) {
