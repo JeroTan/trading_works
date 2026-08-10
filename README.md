@@ -13,6 +13,8 @@ Beginner-facing crypto automation MVP. Astro serves two pages; React islands own
 
 Strategy follows reference bot's core idea: scan liquid USDT markets for short-window volatility, open bounded positions after momentum trigger, and exit at Stop Loss or Take Profit. Defaults remain editable and paper-safe.
 
+Automation opens paused when no browser preference exists. Successful Start/Pause actions persist in local storage for 24 hours. A recent running preference resumes automation after reload; an expired preference leaves a paused runtime stopped. Expiry never interrupts a runtime already trading, and a Loss Limit halt never auto-restarts.
+
 ## Run
 
 Requires current Node.js LTS.
