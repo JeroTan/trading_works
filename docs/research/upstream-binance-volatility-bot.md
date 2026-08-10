@@ -13,7 +13,7 @@
 
 The Setup Guide is installation plumbing, not strategy specification. It creates a Python virtual environment, installs four pinned dependencies, copies `creds.example.yml`, edits `config.yml`, and runs `Binance Detect Moonings.py`; algorithm behavior must be recovered from Python source, configuration, and signal modules. See [Setup Guide](https://github.com/CyberPunkMetalHead/Binance-volatility-trading-bot/wiki/Setup-Guide) and [`requirements.txt`](https://github.com/CyberPunkMetalHead/Binance-volatility-trading-bot/blob/c91fcdb016987676fd803041627d966385f23249/requirements.txt#L1-L4).
 
-Current app implements README's illustrative `3% / 5 minutes / 100 USDT / -3% / +6%` settings, but not audited repository's checked-in runtime defaults. Actual `config.yml` uses `10% / 2 minutes / 15 USDT / -5% / +0.8%`, seven slots, custom ticker list, trailing exits, and two enabled signalling modules. README explicitly labels its numbers configurable examples. Compare [README lines 9-15](https://github.com/CyberPunkMetalHead/Binance-volatility-trading-bot/blob/c91fcdb016987676fd803041627d966385f23249/README.md#L9-L15), [upstream config](https://github.com/CyberPunkMetalHead/Binance-volatility-trading-bot/blob/c91fcdb016987676fd803041627d966385f23249/config.yml#L17-L75), and [current defaults](../../src/server/modules/trading/domain/trading-session.ts#L64-L75).
+Current app retains conservative risk settings while matching audited repository timing: a two-minute lookback with ten checks, producing a nominal 12-second cycle. Actual upstream `config.yml` also uses `10% / 2 minutes / 15 USDT / -5% / +0.8%`, seven slots, custom ticker list, trailing exits, and two enabled signalling modules. README explicitly labels its numbers configurable examples. Compare [README lines 9-15](https://github.com/CyberPunkMetalHead/Binance-volatility-trading-bot/blob/c91fcdb016987676fd803041627d966385f23249/README.md#L9-L15), [upstream config](https://github.com/CyberPunkMetalHead/Binance-volatility-trading-bot/blob/c91fcdb016987676fd803041627d966385f23249/config.yml#L17-L75), and [current defaults](../../src/server/modules/trading/domain/trading-session.ts#L64-L75).
 
 Exact upstream cloning would import unsafe behavior. Upstream does not rank qualifying coins despite README's "most volatile" wording, does not use Binance testnet in `TEST_MODE`, records pre-order ticker price instead of actual fill price, has a crash window between order placement and JSON persistence, and lacks idempotent order reconciliation. Best path: port intended capabilities behind domain ports while retaining current app's stronger execution safeguards.
 
@@ -30,8 +30,8 @@ Audited `pausebotmod` and `signalsamplemod` were not copied: they depend on unof
 | Pair | USDT | USDT | USDT only |
 | Order size | 100 USDT | 15 USDT | 100 USDT; mainnet default ceiling 10 USDT |
 | Maximum open positions | Not stated | 7 | 3; mainnet ceiling 1 |
-| Lookback | 5 minutes | 2 minutes | 5 minutes |
-| Exit checks | Not stated | 10 per lookback, nominally every 12 seconds | Every 60 seconds |
+| Lookback | 5 minutes | 2 minutes | 2 minutes |
+| Exit checks | Not stated | 10 per lookback, nominally every 12 seconds | 10 per lookback, nominally every 12 seconds |
 | Entry threshold | 3% | 10% | 3% |
 | Stop loss | 3% | 5% | 3% |
 | Take profit | 6% | 0.8% | 6% |
