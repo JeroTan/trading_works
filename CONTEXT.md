@@ -27,7 +27,7 @@ The configured Order capability: simulated paper fills, Binance Spot Testnet fil
 _Avoid_: Test mode, live mode
 
 **Account Observation**:
-A timestamped view of production Binance free/total Spot USDT, Funding USDT, other Spot holdings, and API safeguards. It informs live readiness but never authorizes an Order or transfer.
+A timestamped view of production Binance free/total Spot USDT, Funding USDT, material Spot holdings, and API safeguards. Exchange-minimum dust is observed but does not count as an unreconciled holding. It informs live readiness but never authorizes an Order or transfer.
 _Avoid_: Session balance, portfolio equity, execution balance
 
 **Trading Capital**:
