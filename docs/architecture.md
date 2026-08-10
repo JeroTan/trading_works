@@ -21,3 +21,11 @@ Ports exist only where behavior varies: production-like external adapter plus in
 ## Safety boundary
 
 MVP never submits mainnet orders. Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. AI can inspect read-only tools; it cannot start trading, change risk, select markets, or place orders.
+
+## Companion timing
+
+On-demand questions invoke companion immediately. Background review starts with Trading Session runtime and runs every five minutes by default, only while session status is `running`. Companion errors stay inside companion boundary and never propagate into Trading Engine scheduler.
+
+## Payout translation boundary
+
+Trading configuration stores canonical Payout Destination only. Payout application validates canonical money and recipient data, destination translator converts it to provider-shaped command, and wallet port performs transfer. Runtime uses disabled wallet adapter; in-memory adapter exists for tests. No real payout API call exists in MVP.

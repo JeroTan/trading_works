@@ -1,0 +1,43 @@
+# MVP Specification
+
+## Outcome
+
+Simple two-page automated crypto trading app for beginner use. Binance market data and safe execution first; future platforms enter through existing ports.
+
+## Trading page acceptance
+
+- Header has Trading and AI navigation plus USDT, USD, or PHP display currency.
+- Top control uses one Start/Pause button beside editable Loss Limit.
+- Left rail shows compact market observations.
+- Center top shows interactive candlestick chart sourced from Binance public klines.
+- Center bottom shows strategy settings. Auto Universe disables manual Watchlist selection; manual mode trades selected symbols only.
+- Payout Destination supports Binance, Maya, GCash, or card selection without real transfer.
+- Right rail shows read-only AI brief and explicit guardrails.
+- Trading Session runs in Node after browser tab closes and stops after Node process exits.
+
+## Trading behavior acceptance
+
+- Paper execution is default and needs no credentials.
+- Spot Testnet is optional. Mainnet execution does not exist.
+- Strategy scans Binance USDT spot markets every 60 seconds.
+- Momentum Trigger opens a bounded position when capacity and balance permit.
+- Stop Loss or Take Profit exits one Position.
+- Loss Limit halts whole Trading Session.
+- Auto Universe excludes fiat, stable, and leveraged token markets; Watchlist mode uses selected symbols.
+
+## AI companion acceptance
+
+- Dedicated page supports natural-language questions about current session, markets, risk, and payout setup.
+- LangGraph agent uses Cloudflare OpenAI-compatible API with `@cf/openai/gpt-oss-120b` when credentials exist.
+- Agent tools remain read-only: session state, market watch, and risk glossary.
+- On-demand questions run immediately. Proactive review runs every five minutes only while Trading Session runs.
+- Missing AI credentials degrade to local status explanations without blocking trading.
+
+## Architecture acceptance
+
+- Astro server output with React islands for interaction.
+- Client features follow Bulletproof React folder ownership.
+- Server follows domain-driven modules with application services, ports, and adapters.
+- Payout path remains `application logic -> provider translator -> wallet port -> wallet adapter`.
+- External AI failure cannot stop or alter trading cycle.
+- State remains process-local for MVP; persistence, authentication, multi-user isolation, real payouts, more exchanges, and deployment remain future work.
