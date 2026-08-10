@@ -3,6 +3,7 @@ import { AlertCircle, BriefcaseBusiness, CircleDollarSign, RefreshCw, TrendingUp
 import { useDisplayCurrency } from '@/features/display-currency/display-currency';
 
 import { useTradingWorkspace } from '../hooks/use-trading-workspace';
+import { AccountSummary } from './AccountSummary';
 import { InsightPanel } from './InsightPanel';
 import { MarketWatchlist } from './MarketWatchlist';
 import { PriceChart } from './PriceChart';
@@ -48,12 +49,16 @@ export function TradingWorkspace() {
         onLossLimit={(lossLimitPercent) => workspace.configure({ lossLimitPercent })}
       />
 
-      <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Session summary">
-        <StatCard label="Portfolio equity" value={format(snapshot.equity)} icon={CircleDollarSign} />
-        <StatCard label="Session return" value={`${snapshot.returnPercent >= 0 ? '+' : ''}${snapshot.returnPercent.toFixed(2)}%`} tone={snapshot.returnPercent >= 0 ? 'positive' : 'negative'} icon={TrendingUp} />
-        <StatCard label="Available balance" value={format(snapshot.cashBalance)} icon={WalletCards} />
-        <StatCard label="Open positions" value={String(snapshot.positions.length)} detail={`Max ${snapshot.configuration.maxOpenPositions}`} icon={BriefcaseBusiness} />
-      </section>
+      {snapshot.account ? (
+        <AccountSummary account={snapshot.account} formatDisplay={format} />
+      ) : (
+        <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Session summary">
+          <StatCard label="Portfolio equity" value={format(snapshot.equity)} detail="Session value" icon={CircleDollarSign} />
+          <StatCard label="Session return" value={`${snapshot.returnPercent >= 0 ? '+' : ''}${snapshot.returnPercent.toFixed(2)}%`} tone={snapshot.returnPercent >= 0 ? 'positive' : 'negative'} icon={TrendingUp} />
+          <StatCard label="Session cash" value={format(snapshot.cashBalance)} detail={snapshot.executionMode === 'paper' ? 'Simulated funds' : 'Testnet ledger'} icon={WalletCards} />
+          <StatCard label="Open positions" value={String(snapshot.positions.length)} detail={`Max ${snapshot.configuration.maxOpenPositions}`} icon={BriefcaseBusiness} />
+        </section>
+      )}
 
       <div className="grid min-w-0 gap-3 xl:grid-cols-[13.5rem_minmax(0,1fr)_18.5rem]">
         <MarketWatchlist quotes={workspace.quotes} selectedSymbol={workspace.selectedSymbol} onSelect={workspace.setSelectedSymbol} />

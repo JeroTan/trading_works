@@ -1,7 +1,37 @@
 export type TradingStatus = 'paused' | 'running' | 'halted';
-export type ExecutionMode = 'paper' | 'testnet';
+export type ExecutionMode = 'paper' | 'testnet' | 'mainnet-readonly';
 export type PayoutDestination = 'binance' | 'maya' | 'gcash' | 'card';
 export type CandleInterval = '1m' | '5m' | '15m' | '1h';
+
+export interface AccountSafeguards {
+  ipRestricted: boolean;
+  readingEnabled: boolean;
+  spotTradingEnabled: boolean;
+  withdrawalsEnabled: boolean;
+  transfersEnabled: boolean;
+}
+
+export type AccountObservation =
+  | {
+      status: 'connected';
+      environment: 'binance-mainnet';
+      observedAt: string;
+      spotUsdt: number;
+      fundingUsdt: number;
+      totalUsdt: number;
+      safeguards: AccountSafeguards;
+      error: null;
+    }
+  | {
+      status: 'unavailable';
+      environment: 'binance-mainnet';
+      observedAt: null;
+      spotUsdt: null;
+      fundingUsdt: null;
+      totalUsdt: null;
+      safeguards: null;
+      error: string;
+    };
 
 export interface TradingConfiguration {
   lossLimitPercent: number;
@@ -55,6 +85,7 @@ export interface TradingActivity {
 export interface TradingSnapshot {
   status: TradingStatus;
   executionMode: ExecutionMode;
+  account: AccountObservation | null;
   cashBalance: number;
   equity: number;
   startingEquity: number;

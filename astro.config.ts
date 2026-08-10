@@ -12,7 +12,7 @@ export default defineConfig({
       BINANCE_EXECUTION_MODE: envField.enum({
         context: 'server',
         access: 'secret',
-        values: ['paper', 'testnet'],
+        values: ['paper', 'testnet', 'mainnet-readonly'],
         default: 'paper',
       }),
       BINANCE_API_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),

@@ -39,7 +39,11 @@ function createLocalAnswer(question: string, snapshot: TradingSnapshot) {
   const config = snapshot.configuration;
   let answer: string;
 
-  if (/risk|loss|stop|safe/.test(normalized)) {
+  if (snapshot.executionMode === 'mainnet-readonly' && /wallet|balance|money|payout|income/.test(normalized)) {
+    answer = 'The real Binance balance is shown on the Trading page from a read-only Account Observation. Production Orders and transfers are locked.';
+  } else if (snapshot.executionMode === 'mainnet-readonly' && /risk|loss|stop|safe|why|trade|buy|nothing/.test(normalized)) {
+    answer = 'Mainnet read-only mode can observe production balances and public markets, but Production Orders are locked. Switch to paper or Spot Testnet to run a Trading Session.';
+  } else if (/risk|loss|stop|safe/.test(normalized)) {
     answer = `Current guardrails: ${config.lossLimitPercent}% Loss Limit halts entries and closes all positions, ${config.stopLossPercent}% Stop Loss exits one position, and ${config.takeProfitPercent}% Take Profit exits a winner. Order size is ${config.orderSize} USDT with at most ${config.maxOpenPositions} open positions.`;
   } else if (/why|trade|buy|nothing/.test(normalized)) {
     const leader = [...snapshot.latestQuotes].sort((left, right) => right.momentumPercent - left.momentumPercent)[0];
@@ -58,6 +62,8 @@ function createLocalAnswer(question: string, snapshot: TradingSnapshot) {
     answer = leaders.length ? `Latest ${config.lookbackMinutes}-minute leaders: ${leaders.join(', ')}.` : 'No market observations are available yet.';
   } else if (/wallet|payout|income|maya|gcash|card/.test(normalized)) {
     answer = `Selected Payout Destination is ${config.payoutDestination}. Transfers are disabled in MVP; selection only prepares the provider translation path.`;
+  } else if (snapshot.executionMode === 'mainnet-readonly') {
+    answer = 'Production Binance Account Observation is active in mainnet read-only mode. Trading Session execution is locked.';
   } else {
     answer = `Trading is ${snapshot.status} in ${snapshot.executionMode} mode. Equity is ${snapshot.equity.toFixed(2)} USDT with ${snapshot.positions.length} open position${snapshot.positions.length === 1 ? '' : 's'}.`;
   }

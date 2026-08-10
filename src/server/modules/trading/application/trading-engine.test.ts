@@ -5,6 +5,19 @@ import type { ExecutionPort, OrderRequest } from '../ports/execution';
 import type { MarketDataPort, MarketQuote, MarketScanRequest } from '../ports/market-data';
 
 describe('TradingEngine', () => {
+  it('cannot start Orders in mainnet read-only mode', async () => {
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 64_000, 4)]),
+      execution: new RecordingExecution(),
+      executionMode: 'mainnet-readonly',
+      initialBalance: 0,
+      now: fixedNow,
+    });
+
+    await expect(engine.start()).rejects.toThrow('Mainnet read-only mode cannot start a Trading Session.');
+    expect(engine.snapshot()).toMatchObject({ status: 'paused', cashBalance: 0, positions: [] });
+  });
+
   it('opens a paper position when a market crosses the configured momentum trigger', async () => {
     const marketData = new StaticMarketData([
       quote('BTCUSDT', 64_000, 3.6),

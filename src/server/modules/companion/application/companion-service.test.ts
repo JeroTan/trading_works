@@ -88,6 +88,19 @@ describe('CompanionService', () => {
     await expect(service.proactiveReview()).resolves.toBeNull();
     expect(service.isConfigured()).toBe(false);
   });
+
+  it('does not present Session Cash as production wallet money', async () => {
+    const service = createCompanionService({
+      getSnapshot: () => ({ ...snapshotFixture, executionMode: 'mainnet-readonly', cashBalance: 0, equity: 0 }),
+      agent: null,
+    });
+
+    const answer = await service.ask({ message: 'How much money is in my wallet?', history: [] });
+
+    expect(answer.content).toContain('real Binance balance is shown on the Trading page');
+    expect(answer.content).toContain('Production Orders and transfers are locked');
+    expect(answer.content).not.toContain('Equity is 0.00');
+  });
 });
 
 const snapshotFixture: TradingSnapshot = {

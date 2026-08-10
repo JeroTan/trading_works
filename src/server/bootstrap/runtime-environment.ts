@@ -10,7 +10,7 @@ import {
 
 export interface RuntimeEnvironment {
   trading: {
-    executionMode: 'paper' | 'testnet';
+    executionMode: 'paper' | 'testnet' | 'mainnet-readonly';
     apiKey: string;
     apiSecret: string;
   };

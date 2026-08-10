@@ -20,9 +20,11 @@ const configurationSchema = z
   })
   .strict();
 
-export const GET: APIRoute = () => {
+export const GET: APIRoute = async () => {
   try {
-    return json(toTradingSnapshotContract(getTradingRuntime().engine.snapshot()));
+    const runtime = getTradingRuntime();
+    const account = await runtime.accountObservation?.observe() ?? null;
+    return json(toTradingSnapshotContract(runtime.engine.snapshot(), account));
   } catch (error) {
     return problem(errorMessage(error), 500);
   }
@@ -32,7 +34,10 @@ export const PATCH: APIRoute = async ({ request }) => {
   try {
     const parsed = configurationSchema.safeParse(await request.json());
     if (!parsed.success) return problem(parsed.error.issues[0]?.message ?? 'Invalid trading configuration.');
-    return json(toTradingSnapshotContract(getTradingRuntime().engine.configure(parsed.data)));
+    const runtime = getTradingRuntime();
+    const snapshot = runtime.engine.configure(parsed.data);
+    const account = await runtime.accountObservation?.observe() ?? null;
+    return json(toTradingSnapshotContract(snapshot, account));
   } catch (error) {
     return problem(errorMessage(error));
   }
