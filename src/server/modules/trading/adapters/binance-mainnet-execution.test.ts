@@ -20,9 +20,11 @@ describe('BinanceMainnetExecutionAdapter', () => {
 
   it('submits a signed mainnet MARKET buy using capped USDT quote amount', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
-      String(input).endsWith('/api/v3/time')
-        ? new Response(JSON.stringify({ serverTime: 1_786_348_800_123 }), { status: 200 })
-        : orderResponse('BUY'));
+      String(input).includes('/api/v3/exchangeInfo?')
+        ? exchangeInfoResponse()
+        : String(input).endsWith('/api/v3/time')
+          ? new Response(JSON.stringify({ serverTime: 1_786_348_800_123 }), { status: 200 })
+          : orderResponse('BUY'));
     const adapter = new BinanceMainnetExecutionAdapter({
       apiKey: 'key',
       apiSecret: 'secret',
@@ -34,9 +36,10 @@ describe('BinanceMainnetExecutionAdapter', () => {
 
     await adapter.placeOrder({ side: 'buy', symbol: 'btcusdt', quoteAmount: 10, referencePrice: 50_000 });
 
-    expect(fetcher.mock.calls[0][0]).toBe('https://api.binance.com/api/v3/time');
-    expect(fetcher.mock.calls[1][0]).toBe('https://api.binance.com/api/v3/order');
-    const body = fetcher.mock.calls[1][1]?.body as URLSearchParams;
+    expect(fetcher.mock.calls[0][0]).toContain('/api/v3/exchangeInfo?');
+    expect(fetcher.mock.calls[1][0]).toBe('https://api.binance.com/api/v3/time');
+    expect(fetcher.mock.calls[2][0]).toBe('https://api.binance.com/api/v3/order');
+    const body = fetcher.mock.calls[2][1]?.body as URLSearchParams;
     expect(body.get('symbol')).toBe('BTCUSDT');
     expect(body.get('side')).toBe('BUY');
     expect(body.get('quoteOrderQty')).toBe('10');
@@ -56,10 +59,7 @@ describe('BinanceMainnetExecutionAdapter', () => {
           return new Response(JSON.stringify({ serverTime: fixedNow().getTime() }), { status: 200 });
         }
         if (String(input).includes('/api/v3/exchangeInfo?')) {
-          return new Response(JSON.stringify({ symbols: [{
-            symbol: 'BTCUSDT',
-            filters: [{ filterType: 'MARKET_LOT_SIZE', minQty: '0.00000001', maxQty: '100', stepSize: '0.00000001' }],
-          }] }), { status: 200 });
+          return exchangeInfoResponse({ minQty: '0.00000001', stepSize: '0.00000001' });
         }
         return requestCount++ === 0
           ? orderResponse('BUY', {
@@ -89,10 +89,7 @@ describe('BinanceMainnetExecutionAdapter', () => {
         return new Response(JSON.stringify({ serverTime: fixedNow().getTime() }), { status: 200 });
       }
       if (String(input).includes('/api/v3/exchangeInfo?')) {
-        return new Response(JSON.stringify({ symbols: [{
-          symbol: 'BTCUSDT',
-          filters: [{ filterType: 'MARKET_LOT_SIZE', minQty: '0.00001000', maxQty: '100', stepSize: '0.00001000' }],
-        }] }), { status: 200 });
+        return exchangeInfoResponse({ minQty: '0.00001000', stepSize: '0.00001000' });
       }
       return orderResponse('SELL', { executedQty: '0.00019', cummulativeQuoteQty: '10' });
     });
@@ -109,6 +106,22 @@ describe('BinanceMainnetExecutionAdapter', () => {
     const orderCall = fetcher.mock.calls.find((call) => call[1]?.method === 'POST');
     const body = orderCall?.[1]?.body as URLSearchParams;
     expect(body.get('quantity')).toBe('0.00019');
+  });
+
+  it('rejects a live buy below Binance minimum notional before signing an Order', async () => {
+    const fetcher = vi.fn(async () => exchangeInfoResponse({ minNotional: '12' }));
+    const adapter = new BinanceMainnetExecutionAdapter({
+      apiKey: 'key',
+      apiSecret: 'secret',
+      maxBuyQuoteAmount: 20,
+      fetch: fetcher,
+      now: fixedNow,
+    });
+
+    await expect(
+      adapter.placeOrder({ side: 'buy', symbol: 'BTCUSDT', quoteAmount: 10, referencePrice: 50_000 }),
+    ).rejects.toThrow('minimum notional of 12 USDT');
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -131,4 +144,31 @@ function orderResponse(
     cummulativeQuoteQty: overrides.cummulativeQuoteQty ?? '10',
     fills: overrides.fills ?? [],
   }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+}
+
+function exchangeInfoResponse(overrides: Partial<{
+  minQty: string;
+  maxQty: string;
+  stepSize: string;
+  minNotional: string;
+}> = {}) {
+  return new Response(JSON.stringify({
+    symbols: [{
+      symbol: 'BTCUSDT',
+      status: 'TRADING',
+      quoteAsset: 'USDT',
+      isSpotTradingAllowed: true,
+      quoteOrderQtyMarketAllowed: true,
+      orderTypes: ['MARKET'],
+      filters: [
+        {
+          filterType: 'MARKET_LOT_SIZE',
+          minQty: overrides.minQty ?? '0.00000001',
+          maxQty: overrides.maxQty ?? '100',
+          stepSize: overrides.stepSize ?? '0.00000001',
+        },
+        { filterType: 'MIN_NOTIONAL', minNotional: overrides.minNotional ?? '10' },
+      ],
+    }],
+  }), { status: 200 });
 }

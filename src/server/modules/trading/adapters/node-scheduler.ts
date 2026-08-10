@@ -6,4 +6,9 @@ export class NodeScheduler implements SchedulerPort {
     timer.unref();
     return () => clearInterval(timer);
   }
+
+  once(delayMs: number, task: () => Promise<void>) {
+    const timer = setTimeout(() => void task(), delayMs);
+    timer.unref();
+  }
 }

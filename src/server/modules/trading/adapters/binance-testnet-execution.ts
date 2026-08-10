@@ -1,6 +1,8 @@
 import { createHmac } from 'node:crypto';
 
+import type { OrderIntentRepository, PersistedOrderIntent } from '../ports/order-intent-repository';
 import type { ExecutionPort, OrderFill, OrderRequest } from '../ports/execution';
+import { InMemoryOrderIntentRepository } from './in-memory-order-intent-repository';
 
 export interface BinanceSpotExecutionOptions {
   apiKey: string;
@@ -11,6 +13,8 @@ export interface BinanceSpotExecutionOptions {
   createClientOrderId?: () => string;
   environmentName?: string;
   maxBuyQuoteAmount?: number;
+  intentRepository?: OrderIntentRepository;
+  intentScope?: string;
 }
 
 interface BinanceOrderResponse {
@@ -30,12 +34,6 @@ interface BinanceOrderResponse {
   updateTime?: number;
 }
 
-interface PendingOrder {
-  clientOrderId: string;
-  request: OrderRequest;
-  createdAtMs: number;
-}
-
 const RECONCILIATION_GRACE_MS = 30_000;
 
 export class BinanceSpotExecutionAdapter implements ExecutionPort {
@@ -47,7 +45,8 @@ export class BinanceSpotExecutionAdapter implements ExecutionPort {
   private readonly createClientOrderId: () => string;
   private readonly environmentName: string;
   private readonly maxBuyQuoteAmount: number | null;
-  private readonly pendingOrders = new Map<string, PendingOrder>();
+  private readonly intentRepository: OrderIntentRepository;
+  private readonly intentScope: string;
 
   constructor(options: BinanceSpotExecutionOptions) {
     const environmentName = options.environmentName ?? 'Binance Spot Testnet';
@@ -60,6 +59,8 @@ export class BinanceSpotExecutionAdapter implements ExecutionPort {
     this.createClientOrderId = options.createClientOrderId ?? (() => `tw-${crypto.randomUUID().replaceAll('-', '').slice(0, 28)}`);
     this.environmentName = environmentName;
     this.maxBuyQuoteAmount = options.maxBuyQuoteAmount ?? null;
+    this.intentRepository = options.intentRepository ?? new InMemoryOrderIntentRepository();
+    this.intentScope = options.intentScope ?? environmentName;
   }
 
   async placeOrder(request: OrderRequest): Promise<OrderFill> {
@@ -69,18 +70,21 @@ export class BinanceSpotExecutionAdapter implements ExecutionPort {
       );
     }
     const pendingKey = `${request.side}:${request.symbol.toUpperCase()}`;
-    const pending = this.pendingOrders.get(pendingKey);
+    const pending = this.intentRepository
+      .listOrderIntents(this.intentScope)
+      .find((intent) => intentKey(intent) === pendingKey);
     if (pending) {
+      if (pending.fill) return pending.fill;
       const reconciled = await this.findOrder(pending);
       if (reconciled) {
-        const fill = orderToFill(reconciled, pending.request, this.environmentName);
-        this.pendingOrders.delete(pendingKey);
+        const fill = orderToFill(reconciled, pending.request, this.environmentName, pending.clientOrderId);
+        this.recordFill(pending, fill);
         return fill;
       }
       if (!this.canSettleMissing(pending)) {
         throw new Error(`${this.environmentName} order outcome remains unknown during reconciliation grace.`);
       }
-      this.pendingOrders.delete(pendingKey);
+      this.intentRepository.removeOrderIntent(this.intentScope, pending.clientOrderId);
     }
 
     const clientOrderId = this.createClientOrderId();
@@ -99,7 +103,7 @@ export class BinanceSpotExecutionAdapter implements ExecutionPort {
     const signature = createHmac('sha256', this.apiSecret).update(parameters.toString()).digest('hex');
     parameters.set('signature', signature);
     const pendingOrder = { clientOrderId, request, createdAtMs: this.now().getTime() };
-    this.pendingOrders.set(pendingKey, pendingOrder);
+    this.intentRepository.saveOrderIntent(this.intentScope, { ...pendingOrder, fill: null });
     let response: Response;
     try {
       response = await this.fetcher(`${this.baseUrl}/api/v3/order`, {
@@ -111,8 +115,8 @@ export class BinanceSpotExecutionAdapter implements ExecutionPort {
     } catch (error) {
       const reconciled = await this.findOrder(pendingOrder);
       if (reconciled) {
-        const fill = orderToFill(reconciled, request, this.environmentName);
-        this.pendingOrders.delete(pendingKey);
+        const fill = orderToFill(reconciled, request, this.environmentName, clientOrderId);
+        this.recordFill({ ...pendingOrder, fill: null }, fill);
         return fill;
       }
       throw new Error(`${this.environmentName} order outcome is unknown; it will be reconciled before retry. ${errorMessage(error)}`);
@@ -122,40 +126,53 @@ export class BinanceSpotExecutionAdapter implements ExecutionPort {
       if (response.status >= 500) {
         const reconciled = await this.findOrder(pendingOrder);
         if (reconciled) {
-          const fill = orderToFill(reconciled, request, this.environmentName);
-          this.pendingOrders.delete(pendingKey);
+          const fill = orderToFill(reconciled, request, this.environmentName, clientOrderId);
+          this.recordFill({ ...pendingOrder, fill: null }, fill);
           return fill;
         }
         throw new Error(`${this.environmentName} order outcome is unknown; it will be reconciled before retry. HTTP ${response.status}.`);
       }
-      this.pendingOrders.delete(pendingKey);
+      this.intentRepository.removeOrderIntent(this.intentScope, clientOrderId);
       throw new Error(`${this.environmentName} order failed (${response.status}): ${body.slice(0, 200)}`);
     }
 
     const order = (await response.json()) as BinanceOrderResponse;
-    this.pendingOrders.delete(pendingKey);
-    return orderToFill(order, request, this.environmentName);
+    const fill = orderToFill(order, request, this.environmentName, clientOrderId);
+    this.recordFill({ ...pendingOrder, fill: null }, fill);
+    return fill;
   }
 
   async reconcilePending(): Promise<OrderFill[]> {
     const fills: OrderFill[] = [];
-    for (const [pendingKey, pending] of this.pendingOrders) {
+    for (const pending of this.intentRepository.listOrderIntents(this.intentScope)) {
+      if (pending.fill) {
+        fills.push(pending.fill);
+        continue;
+      }
       const order = await this.findOrder(pending);
       if (!order) {
         if (!this.canSettleMissing(pending)) {
           throw new Error(`${this.environmentName} order outcome remains unknown during reconciliation grace.`);
         }
-        this.pendingOrders.delete(pendingKey);
+        this.intentRepository.removeOrderIntent(this.intentScope, pending.clientOrderId);
         continue;
       }
-      const fill = orderToFill(order, pending.request, this.environmentName);
-      this.pendingOrders.delete(pendingKey);
+      const fill = orderToFill(order, pending.request, this.environmentName, pending.clientOrderId);
+      this.recordFill(pending, fill);
       fills.push(fill);
     }
     return fills;
   }
 
-  private async findOrder(pending: PendingOrder): Promise<BinanceOrderResponse | null> {
+  acknowledgeFill(fill: OrderFill) {
+    if (fill.intentId) this.intentRepository.removeOrderIntent(this.intentScope, fill.intentId);
+  }
+
+  hasPendingOrders() {
+    return this.intentRepository.listOrderIntents(this.intentScope).length > 0;
+  }
+
+  private async findOrder(pending: Pick<PersistedOrderIntent, 'clientOrderId' | 'request'>): Promise<BinanceOrderResponse | null> {
     const parameters = new URLSearchParams({
       symbol: pending.request.symbol.toUpperCase(),
       origClientOrderId: pending.clientOrderId,
@@ -175,8 +192,12 @@ export class BinanceSpotExecutionAdapter implements ExecutionPort {
     throw new Error(`${this.environmentName} reconciliation failed (${response.status}): ${body.slice(0, 200)}`);
   }
 
-  private canSettleMissing(pending: PendingOrder) {
+  private canSettleMissing(pending: Pick<PersistedOrderIntent, 'createdAtMs'>) {
     return this.now().getTime() - pending.createdAtMs >= RECONCILIATION_GRACE_MS;
+  }
+
+  private recordFill(intent: PersistedOrderIntent, fill: OrderFill) {
+    this.intentRepository.saveOrderIntent(this.intentScope, { ...intent, fill });
   }
 
   protected normalizeSellQuantity(_symbol: string, baseQuantity: number): Promise<number> {
@@ -211,7 +232,12 @@ export class BinanceTestnetExecutionAdapter extends BinanceSpotExecutionAdapter 
   }
 }
 
-function orderToFill(order: BinanceOrderResponse, request: OrderRequest, environmentName: string): OrderFill {
+function orderToFill(
+  order: BinanceOrderResponse,
+  request: OrderRequest,
+  environmentName: string,
+  intentId: string,
+): OrderFill {
   const grossBaseQuantity = Number(order.executedQty);
   const grossQuoteAmount = Number(order.cummulativeQuoteQty);
   const quoteAsset = order.symbol.endsWith('USDT') ? 'USDT' : '';
@@ -223,6 +249,7 @@ function orderToFill(order: BinanceOrderResponse, request: OrderRequest, environ
   if (!(baseQuantity > 0) || !(quoteAmount > 0)) throw new Error(`${environmentName} order ${order.orderId} is not filled yet.`);
   return {
     id: String(order.orderId),
+    intentId,
     side: order.side.toLowerCase() as OrderFill['side'],
     symbol: order.symbol,
     quoteAmount,
@@ -231,6 +258,9 @@ function orderToFill(order: BinanceOrderResponse, request: OrderRequest, environ
     filledAt: new Date(order.transactTime ?? order.updateTime ?? order.time ?? Date.now()).toISOString(),
   };
 }
+
+const intentKey = (intent: Pick<PersistedOrderIntent, 'request'>) =>
+  `${intent.request.side}:${intent.request.symbol.toUpperCase()}`;
 
 function commissionFor(order: BinanceOrderResponse, asset: string) {
   if (!asset) return 0;

@@ -14,8 +14,12 @@ const configurationSchema = z
     orderSize: z.number().min(10).max(100_000).optional(),
     momentumTriggerPercent: z.number().min(0.1).max(100).optional(),
     lookbackMinutes: z.number().int().min(1).max(60).optional(),
+    recheckInterval: z.number().int().min(1).max(60).optional(),
     stopLossPercent: z.number().min(0.1).max(50).optional(),
     takeProfitPercent: z.number().min(0.1).max(200).optional(),
+    trailingStopEnabled: z.boolean().optional(),
+    trailingStopPercent: z.number().min(0.1).max(50).optional(),
+    trailingTakeProfitStepPercent: z.number().min(0.1).max(50).optional(),
     maxOpenPositions: z.number().int().min(1).max(10).optional(),
   })
   .strict();

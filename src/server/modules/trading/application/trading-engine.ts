@@ -8,6 +8,7 @@ import {
   type TradingStatus,
 } from '../domain/trading-session';
 import {
+  advanceTrailingStop,
   calculateLossLimitDrawdownPercent,
   getPositionExitReason,
   hasReachedLossLimit,
@@ -16,6 +17,7 @@ import {
 import type { ExecutionPort } from '../ports/execution';
 import type { MarketDataPort, MarketQuote } from '../ports/market-data';
 import type { SchedulerPort } from '../ports/scheduler';
+import type { TradingStateRepository } from '../ports/trading-state-repository';
 
 interface TradingEngineDependencies {
   marketData: MarketDataPort;
@@ -26,6 +28,7 @@ interface TradingEngineDependencies {
   scheduler?: SchedulerPort;
   cycleIntervalMs?: number;
   riskCeilings?: TradingRiskCeilings;
+  stateRepository?: TradingStateRepository;
 }
 
 interface TradingRiskCeilings {
@@ -53,8 +56,9 @@ class InMemoryTradingEngine implements TradingEngine {
   private readonly now: () => Date;
   private readonly executionMode: ExecutionMode;
   private readonly scheduler?: SchedulerPort;
-  private readonly cycleIntervalMs: number;
+  private readonly cycleIntervalOverrideMs?: number;
   private readonly riskCeilings?: TradingRiskCeilings;
+  private readonly stateRepository?: TradingStateRepository;
   private status: TradingStatus = 'paused';
   private cashBalance: number;
   private startingEquity: number;
@@ -67,6 +71,7 @@ class InMemoryTradingEngine implements TradingEngine {
   private lastScanAt: string | null = null;
   private haltReason: string | null = null;
   private cancelSchedule: (() => void) | null = null;
+  private readonly volatilityCooldowns = new Map<string, number>();
   private activeCycle: Promise<TradingSnapshot> | null = null;
   private controlQueue: Promise<void> = Promise.resolve();
 
@@ -76,8 +81,9 @@ class InMemoryTradingEngine implements TradingEngine {
     this.now = dependencies.now ?? (() => new Date());
     this.executionMode = dependencies.executionMode ?? 'paper';
     this.scheduler = dependencies.scheduler;
-    this.cycleIntervalMs = dependencies.cycleIntervalMs ?? 60_000;
+    this.cycleIntervalOverrideMs = dependencies.cycleIntervalMs;
     this.riskCeilings = dependencies.riskCeilings;
+    this.stateRepository = dependencies.stateRepository;
     if (this.riskCeilings) {
       this.configuration = {
         ...this.configuration,
@@ -86,8 +92,39 @@ class InMemoryTradingEngine implements TradingEngine {
         lossLimitPercent: Math.min(this.configuration.lossLimitPercent, this.riskCeilings.lossLimitPercent),
       };
     }
+    const restored = this.stateRepository?.loadTradingState(this.executionMode);
+    if (restored) {
+      this.configuration = validateTradingConfiguration(restored.configuration);
+      if (this.riskCeilings) {
+        this.configuration = {
+          ...this.configuration,
+          orderSize: Math.min(this.configuration.orderSize, this.riskCeilings.orderSize),
+          maxOpenPositions: Math.min(this.configuration.maxOpenPositions, this.riskCeilings.maxOpenPositions),
+          lossLimitPercent: Math.min(this.configuration.lossLimitPercent, this.riskCeilings.lossLimitPercent),
+        };
+      }
+      this.cashBalance = restored.cashBalance;
+      this.startingEquity = restored.startingEquity;
+      this.realizedPnl = restored.realizedPnl;
+      this.positions = restored.positions.map((position) => ({ ...position }));
+      this.activity = restored.activity.map((activity) => ({ ...activity }));
+      this.startedAt = restored.startedAt;
+      this.lastScanAt = restored.lastScanAt;
+      this.haltReason = restored.haltReason;
+      this.status = restored.status === 'halted' && this.positions.length > 0 ? 'halted' : 'paused';
+      for (const cooldown of restored.volatilityCooldowns) {
+        if (cooldown.expiresAtMs > this.now().getTime()) {
+          this.volatilityCooldowns.set(cooldown.symbol, cooldown.expiresAtMs);
+        }
+      }
+      if (this.positions.length > 0 || this.hasPendingExecution()) this.startRecoverySupervisor();
+      this.persist();
+      return;
+    }
     this.cashBalance = dependencies.initialBalance ?? 1_000;
     this.startingEquity = this.cashBalance;
+    this.persist();
+    if (this.hasPendingExecution()) this.startRecoverySupervisor();
   }
 
   start() {
@@ -108,6 +145,7 @@ class InMemoryTradingEngine implements TradingEngine {
     }
     this.cashBalance = roundMoney(cashBalance);
     if (this.startedAt === null) this.startingEquity = this.cashBalance;
+    this.persist();
     return this.snapshot();
   }
 
@@ -131,6 +169,7 @@ class InMemoryTradingEngine implements TradingEngine {
       'session_started',
       `${executionModeLabel(this.executionMode)} trading ${startsNewSession ? 'started' : 'resumed'}.`,
     );
+    this.persist();
     const snapshot = await this.runCycle();
     if (this.status === 'running' || (this.status === 'halted' && this.positions.length > 0)) this.ensureSchedule();
     return snapshot;
@@ -148,7 +187,9 @@ class InMemoryTradingEngine implements TradingEngine {
         throw error;
       }
       this.stopSchedule();
-      this.record('session_paused', 'Trading paused by user. Open positions remain visible but are not monitored while paused.');
+      if (this.positions.length > 0) this.ensureSchedule();
+      this.record('session_paused', 'New entries paused by user. Risk exits remain monitored for open positions.');
+      this.persist();
     }
     return this.snapshot();
   }
@@ -160,9 +201,15 @@ class InMemoryTradingEngine implements TradingEngine {
   }
 
   configure(configuration: Partial<TradingConfiguration>) {
+    const previousInterval = this.cycleIntervalMs();
     const next = validateTradingConfiguration({ ...this.configuration, ...configuration });
     this.enforceRiskCeilings(next);
     this.configuration = next;
+    if (this.cancelSchedule && previousInterval !== this.cycleIntervalMs()) {
+      this.stopSchedule();
+      this.ensureSchedule();
+    }
+    this.persist();
     return this.snapshot();
   }
 
@@ -179,7 +226,9 @@ class InMemoryTradingEngine implements TradingEngine {
   }
 
   async runCycle() {
-    if (this.status !== 'running' && !(this.status === 'halted' && this.positions.length > 0)) {
+    const supervisesExits = (this.status === 'paused' || this.status === 'halted')
+      && (this.positions.length > 0 || this.hasPendingExecution());
+    if (this.status !== 'running' && !supervisesExits) {
       return this.snapshot();
     }
     if (this.activeCycle) return this.activeCycle;
@@ -199,18 +248,23 @@ class InMemoryTradingEngine implements TradingEngine {
       const message = error instanceof Error ? error.message : 'Unknown market-data error.';
       this.record('scan_failed', `Market scan failed. ${message}`);
       return this.snapshot();
+    } finally {
+      this.persist();
     }
   }
 
   private async scanAndTrade() {
     await this.reconcileExecutionFills();
-    if (this.isPaused()) return this.snapshot();
+    if (this.status === 'paused' && this.positions.length === 0 && !this.hasPendingExecution()) {
+      this.stopSchedule();
+      return this.snapshot();
+    }
     if (this.status === 'halted' && this.positions.length === 0) {
       this.stopSchedule();
       return this.snapshot();
     }
     const heldSymbols = this.positions.map((position) => position.symbol);
-    const exitOnly = this.status === 'halted';
+    const exitOnly = this.status !== 'running';
     const quotes = await this.marketData.scanMarkets({
       universe: exitOnly
         ? heldSymbols
@@ -220,13 +274,23 @@ class InMemoryTradingEngine implements TradingEngine {
       lookbackMinutes: this.configuration.lookbackMinutes,
       includeSymbols: heldSymbols,
     });
-    if (this.isPaused()) return this.snapshot();
     this.latestQuotes = quotes;
     this.lastScanAt = this.timestamp();
     this.markPositions(quotes);
 
     if (exitOnly) {
-      await this.liquidateHaltedPositions();
+      if (this.status === 'halted') {
+        await this.liquidateHaltedPositions();
+        return this.snapshot();
+      }
+      const pausedDrawdown = this.lossLimitDrawdown();
+      if (hasReachedLossLimit(pausedDrawdown, this.configuration.lossLimitPercent)) {
+        this.haltForLossLimit(pausedDrawdown);
+        await this.liquidateHaltedPositions();
+        return this.snapshot();
+      }
+      await this.closeTriggeredPositions();
+      if (this.positions.length === 0) this.stopSchedule();
       return this.snapshot();
     }
 
@@ -272,13 +336,13 @@ class InMemoryTradingEngine implements TradingEngine {
 
   private async openTriggeredPositions(quotes: MarketQuote[]) {
     const capacity = this.configuration.maxOpenPositions - this.positions.length;
-    if (capacity <= 0) return;
 
     const candidates = quotes
       .filter((quote) => quote.momentumPercent >= this.configuration.momentumTriggerPercent)
       .filter((quote) => !this.positions.some((position) => position.symbol === quote.symbol))
+      .filter((quote) => this.claimVolatilityCooldown(quote.symbol))
       .sort((left, right) => right.momentumPercent - left.momentumPercent)
-      .slice(0, capacity);
+      .slice(0, Math.max(0, capacity));
 
     for (const quote of candidates) {
       if (this.status !== 'running') break;
@@ -289,7 +353,7 @@ class InMemoryTradingEngine implements TradingEngine {
         quoteAmount: this.configuration.orderSize,
         referencePrice: quote.price,
       });
-      this.applyBuyFill(fill);
+      await this.applyBuyFill(fill);
     }
   }
 
@@ -297,7 +361,7 @@ class InMemoryTradingEngine implements TradingEngine {
     for (const position of [...this.positions]) {
       const exitReason = getPositionExitReason(position, this.configuration);
       if (!exitReason) continue;
-      if (this.status !== 'running') break;
+      if (this.status === 'halted') break;
       await this.closePosition(position, exitReason);
     }
   }
@@ -308,12 +372,12 @@ class InMemoryTradingEngine implements TradingEngine {
       if (!quote) return position;
       const currentValue = position.baseQuantity * quote.price;
       const unrealizedPnl = currentValue - position.quoteAmount;
-      return {
+      return advanceTrailingStop({
         ...position,
         currentPrice: quote.price,
         unrealizedPnl: roundMoney(unrealizedPnl),
         unrealizedPnlPercent: roundPercent((unrealizedPnl / position.quoteAmount) * 100),
-      };
+      }, this.configuration);
     });
   }
 
@@ -348,41 +412,51 @@ class InMemoryTradingEngine implements TradingEngine {
       baseQuantity: position.baseQuantity,
       referencePrice: position.currentPrice,
     });
-    this.applySellFill(fill, exitReason);
+    await this.applySellFill(fill, exitReason);
+    this.setVolatilityCooldown(position.symbol);
   }
 
   private async reconcileExecutionFills() {
     const fills = await this.execution.reconcilePending?.() ?? [];
     for (const fill of fills) {
-      if (fill.side === 'buy') this.applyBuyFill(fill);
-      else this.applySellFill(fill, 'reconciled order');
+      if (fill.side === 'buy') await this.applyBuyFill(fill);
+      else await this.applySellFill(fill, 'reconciled order');
     }
   }
 
-  private applyBuyFill(fill: Awaited<ReturnType<ExecutionPort['placeOrder']>>) {
-    if (this.positions.some((position) => position.symbol === fill.symbol)) return;
-    this.cashBalance -= fill.quoteAmount;
-    this.positions.push({
-      symbol: fill.symbol,
-      entryPrice: fill.price,
-      currentPrice: fill.price,
-      baseQuantity: fill.baseQuantity,
-      quoteAmount: fill.quoteAmount,
-      openedAt: fill.filledAt,
-      unrealizedPnl: 0,
-      unrealizedPnlPercent: 0,
-    });
-    this.record('position_opened', `Opened ${fill.symbol} with ${formatUsdt(fill.quoteAmount)}.`);
+  private async applyBuyFill(fill: Awaited<ReturnType<ExecutionPort['placeOrder']>>) {
+    if (!this.positions.some((position) => position.symbol === fill.symbol)) {
+      this.cashBalance -= fill.quoteAmount;
+      this.positions.push({
+        symbol: fill.symbol,
+        entryPrice: fill.price,
+        currentPrice: fill.price,
+        baseQuantity: fill.baseQuantity,
+        quoteAmount: fill.quoteAmount,
+        openedAt: fill.filledAt,
+        unrealizedPnl: 0,
+        unrealizedPnlPercent: 0,
+        stopLossThresholdPercent: -this.configuration.stopLossPercent,
+        takeProfitThresholdPercent: this.configuration.takeProfitPercent,
+        trailingStopArmed: false,
+      });
+      this.record('position_opened', `Opened ${fill.symbol} with ${formatUsdt(fill.quoteAmount)}.`);
+      this.persist();
+    }
+    await this.execution.acknowledgeFill?.(fill);
   }
 
-  private applySellFill(fill: Awaited<ReturnType<ExecutionPort['placeOrder']>>, exitReason: string) {
+  private async applySellFill(fill: Awaited<ReturnType<ExecutionPort['placeOrder']>>, exitReason: string) {
     const position = this.positions.find((item) => item.symbol === fill.symbol);
-    if (!position) return;
-    const pnl = fill.quoteAmount - position.quoteAmount;
-    this.cashBalance += fill.quoteAmount;
-    this.realizedPnl += pnl;
-    this.positions = this.positions.filter((item) => item.symbol !== position.symbol);
-    this.record('position_closed', `Closed ${position.symbol} by ${exitReason} for ${formatSignedUsdt(pnl)}.`);
+    if (position) {
+      const pnl = fill.quoteAmount - position.quoteAmount;
+      this.cashBalance += fill.quoteAmount;
+      this.realizedPnl += pnl;
+      this.positions = this.positions.filter((item) => item.symbol !== position.symbol);
+      this.record('position_closed', `Closed ${position.symbol} by ${exitReason} for ${formatSignedUsdt(pnl)}.`);
+      this.persist();
+    }
+    await this.execution.acknowledgeFill?.(fill);
   }
 
   private calculateEquity() {
@@ -398,14 +472,55 @@ class InMemoryTradingEngine implements TradingEngine {
     return this.now().toISOString();
   }
 
-  private isPaused() {
-    return this.status === 'paused';
-  }
-
   private ensureSchedule() {
     if (!this.scheduler || this.cancelSchedule) return;
-    this.cancelSchedule = this.scheduler.every(this.cycleIntervalMs, async () => {
+    this.cancelSchedule = this.scheduler.every(this.cycleIntervalMs(), async () => {
       await this.runCycle();
+    });
+  }
+
+  private cycleIntervalMs() {
+    return this.cycleIntervalOverrideMs
+      ?? Math.max(5_000, (this.configuration.lookbackMinutes * 60_000) / this.configuration.recheckInterval);
+  }
+
+  private hasPendingExecution() {
+    return this.execution.hasPendingOrders?.() ?? false;
+  }
+
+  private startRecoverySupervisor() {
+    this.ensureSchedule();
+    this.scheduler?.once?.(0, async () => {
+      await this.runCycle();
+    });
+  }
+
+  private claimVolatilityCooldown(symbol: string) {
+    const now = this.now().getTime();
+    if ((this.volatilityCooldowns.get(symbol) ?? 0) > now) return false;
+    this.setVolatilityCooldown(symbol);
+    return true;
+  }
+
+  private setVolatilityCooldown(symbol: string) {
+    this.volatilityCooldowns.set(symbol, this.now().getTime() + this.configuration.lookbackMinutes * 60_000);
+  }
+
+  private persist() {
+    this.stateRepository?.saveTradingState({
+      version: 1,
+      executionMode: this.executionMode,
+      status: this.status,
+      cashBalance: roundMoney(this.cashBalance),
+      startingEquity: roundMoney(this.startingEquity),
+      realizedPnl: roundMoney(this.realizedPnl),
+      positions: this.positions.map((position) => ({ ...position })),
+      configuration: { ...this.configuration, watchlist: [...this.configuration.watchlist] },
+      activity: this.activity.map((activity) => ({ ...activity })),
+      startedAt: this.startedAt,
+      lastScanAt: this.lastScanAt,
+      haltReason: this.haltReason,
+      volatilityCooldowns: [...this.volatilityCooldowns].map(([symbol, expiresAtMs]) => ({ symbol, expiresAtMs })),
     });
   }
 

@@ -75,8 +75,12 @@ function configuration(overrides: Partial<TradingConfiguration> = {}): TradingCo
     orderSize: 100,
     momentumTriggerPercent: 3,
     lookbackMinutes: 5,
+    recheckInterval: 10,
     stopLossPercent: 3,
     takeProfitPercent: 6,
+    trailingStopEnabled: true,
+    trailingStopPercent: 0.4,
+    trailingTakeProfitStepPercent: 0.1,
     maxOpenPositions: 3,
     ...overrides,
   };

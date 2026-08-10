@@ -14,6 +14,7 @@ export type OrderRequest =
 
 export interface OrderFill {
   id: string;
+  intentId?: string;
   side: 'buy' | 'sell';
   symbol: string;
   quoteAmount: number;
@@ -25,4 +26,6 @@ export interface OrderFill {
 export interface ExecutionPort {
   placeOrder(request: OrderRequest): Promise<OrderFill>;
   reconcilePending?(): Promise<OrderFill[]>;
+  acknowledgeFill?(fill: OrderFill): Promise<void> | void;
+  hasPendingOrders?(): boolean;
 }

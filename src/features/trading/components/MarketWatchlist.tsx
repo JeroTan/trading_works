@@ -5,22 +5,23 @@ import type { MarketQuote } from '../types';
 interface MarketWatchlistProps {
   quotes: MarketQuote[];
   selectedSymbol: string;
+  lookbackMinutes: number;
   onSelect: (symbol: string) => void;
 }
 
-export function MarketWatchlist({ quotes, selectedSymbol, onSelect }: MarketWatchlistProps) {
+export function MarketWatchlist({ quotes, selectedSymbol, lookbackMinutes, onSelect }: MarketWatchlistProps) {
   return (
     <aside className="panel min-w-0 overflow-hidden" aria-labelledby="watchlist-heading">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <div>
           <h2 id="watchlist-heading" className="text-sm font-semibold">Markets</h2>
-          <p className="mt-0.5 text-xs text-ink-faint">5 min movement</p>
+          <p className="mt-0.5 text-xs text-ink-faint">{lookbackMinutes} min directed range</p>
         </div>
         <Radio aria-label="Live market data" className="size-4 text-positive" strokeWidth={1.8} />
       </div>
       <div className="flex gap-2 overflow-x-auto p-2 xl:block xl:max-h-[calc(100dvh-15rem)] xl:overflow-y-auto">
         {quotes.length ? (
-          quotes.map((quote) => {
+          quotes.slice(0, 12).map((quote) => {
             const positive = quote.momentumPercent >= 0;
             const active = quote.symbol === selectedSymbol;
             return (

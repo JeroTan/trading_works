@@ -45,8 +45,12 @@ export interface TradingConfiguration {
   orderSize: number;
   momentumTriggerPercent: number;
   lookbackMinutes: number;
+  recheckInterval: number;
   stopLossPercent: number;
   takeProfitPercent: number;
+  trailingStopEnabled: boolean;
+  trailingStopPercent: number;
+  trailingTakeProfitStepPercent: number;
   maxOpenPositions: number;
 }
 
@@ -77,6 +81,9 @@ export interface Position {
   openedAt: string;
   unrealizedPnl: number;
   unrealizedPnlPercent: number;
+  stopLossThresholdPercent: number;
+  takeProfitThresholdPercent: number;
+  trailingStopArmed: boolean;
 }
 
 export interface TradingActivity {

@@ -103,6 +103,19 @@ describe('SessionControls', () => {
     expect(button.disabled).toBe(true);
     expect(screen.getByText(/Retrying exits until all positions close/i)).toBeTruthy();
   });
+
+  it('labels a halted live session without implying automation is merely paused', () => {
+    renderControls({
+      snapshot: snapshot({
+        status: 'halted',
+        executionMode: 'mainnet-live',
+        haltReason: 'Loss Limit reached (5.00%).',
+      }),
+    });
+
+    expect(screen.getByRole('heading', { name: 'Live session halted' })).toBeTruthy();
+    expect(screen.getByText('Loss Limit reached (5.00%).')).toBeTruthy();
+  });
 });
 
 function renderControls(overrides: Partial<Parameters<typeof SessionControls>[0]> = {}) {
@@ -136,8 +149,12 @@ function snapshot(overrides: Partial<TradingSnapshot> = {}): TradingSnapshot {
       orderSize: 100,
       momentumTriggerPercent: 3,
       lookbackMinutes: 5,
+      recheckInterval: 10,
       stopLossPercent: 3,
       takeProfitPercent: 6,
+      trailingStopEnabled: true,
+      trailingStopPercent: 0.4,
+      trailingTakeProfitStepPercent: 0.1,
       maxOpenPositions: 3,
     },
     latestQuotes: [],
@@ -158,4 +175,7 @@ const position = {
   openedAt: '2026-08-10T07:00:00.000Z',
   unrealizedPnl: -6,
   unrealizedPnlPercent: -6,
+  stopLossThresholdPercent: -3,
+  takeProfitThresholdPercent: 6,
+  trailingStopArmed: false,
 };

@@ -33,6 +33,12 @@ export function assessMainnetLiveStart(input: MainnetLiveStartInput): MainnetLiv
       reason: `Fresh live runtime found ${count} non-USDT Spot asset${count === 1 ? '' : 's'}. Use a dedicated empty Spot wallet or reconcile holdings first.`,
     };
   }
+  if (!input.freshProcess && input.account.nonUsdtSpotAssetCount !== input.trackedPositionCount) {
+    return {
+      ok: false,
+      reason: `Durable Position count (${input.trackedPositionCount}) does not match Binance Spot holdings (${input.account.nonUsdtSpotAssetCount}). Reconcile holdings before new entries.`,
+    };
+  }
   if (input.account.spotAvailableUsdt < input.orderSize) {
     return {
       ok: false,

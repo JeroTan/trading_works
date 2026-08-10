@@ -11,8 +11,16 @@ _Avoid_: Trader, user, depositor
 ## Session and execution
 
 **Trading Session**:
-A continuous attempt to monitor eligible markets and place Orders until paused or halted by a safety rule.
+A durable automation lifecycle that owns Entry Automation, Exit Supervision, Positions, Orders, cash, and risk state.
 _Avoid_: Bot process, trader, GraphTrade
+
+**Entry Automation**:
+The running-only capability that scans eligible markets and may open new Positions. Pausing disables this capability without disabling Exit Supervision.
+_Avoid_: Bot on, whole-session monitoring
+
+**Exit Supervisor**:
+The close-only capability that monitors managed Positions and reconciles uncertain Orders while Entry Automation is paused or halted.
+_Avoid_: Background bot, pause override
 
 **Execution Mode**:
 The configured Order capability: simulated paper fills, Binance Spot Testnet fills, mainnet read-only observation, or mainnet live Orders using real Spot funds.
@@ -38,6 +46,10 @@ _Avoid_: Transaction, position
 Confirmed execution of an Order, including filled quantity, price, and time.
 _Avoid_: Transaction result, trade request
 
+**Order Intent**:
+A durable record written before an exchange Order request and retained until its outcome is reconciled and committed to Trading Session state.
+_Avoid_: Pending request, retry record
+
 **Position**:
 An open market exposure created by a buy Order Fill and closed by a sell Order Fill.
 _Avoid_: Order, coin, holding record
@@ -49,8 +61,16 @@ The configured market-selection, entry, exit, sizing, and capacity rules applied
 _Avoid_: AI trader, GraphTrade, agent strategy
 
 **Momentum Trigger**:
-The minimum short-window price increase that makes an eligible market an entry candidate.
+The minimum positive Directed Range that makes an eligible market an entry candidate.
 _Avoid_: Buy signal, AI signal
+
+**Directed Range**:
+The percentage span between rolling-window minimum and maximum prices, positive only when minimum occurred before maximum and negative when price moved downward.
+_Avoid_: Candle momentum, 24-hour change
+
+**Volatility Cooldown**:
+A per-market exclusion period lasting one lookback window after a qualifying trigger or Position close.
+_Avoid_: Rate limit, exchange cooldown
 
 **Loss Limit**:
 The maximum permitted decrease from a Trading Session's starting equity; reaching it halts new entries and closes open Positions. Failed exits remain under close-only retry.
@@ -64,8 +84,12 @@ _Avoid_: Loss Limit
 The price increase from a Position's entry that triggers its profitable exit.
 _Avoid_: Income target
 
+**Trailing Exit**:
+A step-ratcheted Position exit whose next profit threshold and protective stop advance after price crosses the current Take Profit.
+_Avoid_: Fixed Take Profit, AI exit
+
 **Auto Universe**:
-An automatically selected set of the 12 most-liquid eligible Binance USDT spot pairs, excluding fiat, stable, and leveraged tokens.
+All eligible Binance USDT Spot markets that are trading, support MARKET Orders, and pass stablecoin and leveraged-token exclusions.
 _Avoid_: All coins, auto coins
 
 **Watchlist**:
@@ -77,7 +101,7 @@ The accumulated gain or loss from closed Positions in the current Trading Sessio
 _Avoid_: Income, wallet balance
 
 **Session Cash**:
-The process-local quote balance used by a paper or Spot Testnet Trading Session.
+A durable quote balance used by a Trading Session; mainnet live synchronizes it from free Spot USDT before Start.
 _Avoid_: Wallet balance, Binance balance, available balance
 
 **Equity**:

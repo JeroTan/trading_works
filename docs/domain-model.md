@@ -27,6 +27,9 @@ Automated Trading is the core context. Trading Session is its consistency bounda
 | Trading Configuration | Value | Defines selection, risk, sizing, and capacity; rejects invalid ranges and Watchlists | [`trading-policy.ts`](../src/server/modules/trading/domain/trading-policy.ts) |
 | Position | Entity within session | One open exposure per symbol; exists only after confirmed buy fill | [`trading-session.ts`](../src/server/modules/trading/domain/trading-session.ts) |
 | Order / Order Fill | Execution values | Request is intent; fill is confirmed exchange or paper result | [`execution.ts`](../src/server/modules/trading/ports/execution.ts) |
+| Order Intent | Durable recovery value | Written before Binance POST and removed only after confirmed fill is persisted into session state | [`order-intent-repository.ts`](../src/server/modules/trading/ports/order-intent-repository.ts) |
+| Directed Range / Volatility Cooldown | Entry policies | Detects ordered rolling min/max movement and suppresses immediate repeat triggers per symbol | [`binance-market-data.ts`](../src/server/modules/trading/adapters/binance-market-data.ts) |
+| Exit Supervisor / Trailing Exit | Close-only policies | Continues fixed, trailing, and Loss Limit exits while entries are paused; thresholds survive restart | [`trading-engine.ts`](../src/server/modules/trading/application/trading-engine.ts) |
 | Market Quote / Candle | Observation values | Immutable market observations used for scanning and display | [`market.ts`](../src/server/modules/trading/domain/market.ts) |
 | Account Observation | Observation value | Reports production free/total Spot USDT, Funding USDT, other holdings, and API safeguards; grants no Order or transfer capability | [`account-observation.ts`](../src/server/modules/trading/ports/account-observation.ts) |
 | Trading Capital | Session value | Synchronizes free Spot USDT immediately before mainnet live Start | [`mainnet-live-start-policy.ts`](../src/server/modules/trading/application/mainnet-live-start-policy.ts) |
@@ -82,12 +85,12 @@ Real providers are not wired. Runtime transfer remains disabled; an in-memory ad
 5. Spot Testnet returns an ambiguous order outcome. Session does not assume failure; reconciliation checks stable client order ID before later decisions.
 6. Operator selects mainnet read-only mode. App observes real Spot/Funding USDT and safeguards, but engine and execution adapter reject every attempt to start or place Orders.
 7. Operator confirms mainnet live Start. App validates account safeguards and holdings, synchronizes free Spot USDT, then sends capped real MARKET Orders through Execution port.
-8. Node restarts while production Spot contains crypto. Fresh runtime refuses live Start because it cannot safely reconstruct those Positions.
+8. Node restarts after Binance accepted an Order but before local response handling. Boot reconciliation queries its stable client Order ID, commits fill to durable Trading Session state, then acknowledges Order Intent without issuing a duplicate.
+9. Operator pauses with an open Position. Entry Automation stops, while Exit Supervisor continues fixed/trailing exits and Loss Limit enforcement until Position is flat.
 
 ## Deliberate future gaps
 
 - Multi-user identity and an authenticated Operator aggregate.
-- Durable Trading Session, Order, and Payout persistence.
-- Durable mainnet Position and Order persistence across process restarts.
+- Durable Payout persistence.
 - Real payout providers and settlement tracking.
 - Deposit and funding context.

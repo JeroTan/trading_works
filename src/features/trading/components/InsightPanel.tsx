@@ -47,9 +47,9 @@ export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
           <h2 id="guardrails-heading" className="text-sm font-semibold">Guardrails</h2>
         </div>
         <ul className="mt-3 space-y-3 text-xs leading-5 text-ink-muted">
-          <li className="flex gap-2"><CircleCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-positive" />No mainnet orders in MVP</li>
+          <li className="flex gap-2"><CircleCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-positive" />{executionGuardrail(snapshot)}</li>
           <li className="flex gap-2"><CircleCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-positive" />Loss Limit closes positions and halts entries</li>
-          <li className="flex gap-2"><Clock3 aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-info" />Market scan every 60 seconds</li>
+          <li className="flex gap-2"><Clock3 aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-info" />Market scan {cadenceLabel(snapshot)}</li>
         </ul>
       </section>
     </aside>
@@ -60,12 +60,12 @@ function buildInsight(snapshot: TradingSnapshot, lead?: MarketQuote) {
   if (snapshot.status === 'halted') return snapshot.haltReason ?? 'Trading stopped after a guardrail was reached.';
   if (snapshot.status === 'paused') {
     return lead
-      ? `${lead.symbol.replace('USDT', '')} currently leads the watched markets at ${signedPercent(lead.momentumPercent)} over five minutes. Trading remains paused.`
+      ? `${lead.symbol.replace('USDT', '')} currently leads the watched markets at ${signedPercent(lead.momentumPercent)} over ${snapshot.configuration.lookbackMinutes} minutes. New entries remain paused.`
       : 'Trading remains paused while market data loads. Review settings before starting.';
   }
   if (snapshot.positions.length) {
     const position = snapshot.positions[0];
-    return `${position.symbol.replace('USDT', '')} is open at ${signedPercent(position.unrealizedPnlPercent)}. Exit rules remain ${snapshot.configuration.stopLossPercent}% Stop Loss and ${snapshot.configuration.takeProfitPercent}% Take Profit.`;
+    return `${position.symbol.replace('USDT', '')} is open at ${signedPercent(position.unrealizedPnlPercent)}. Current exit thresholds are ${position.stopLossThresholdPercent.toFixed(2)}% and ${position.takeProfitThresholdPercent.toFixed(2)}%.`;
   }
   return lead
     ? `Scanning ${quotesLabel(snapshot.latestQuotes.length)}. ${lead.symbol.replace('USDT', '')} leads at ${signedPercent(lead.momentumPercent)}, against a ${snapshot.configuration.momentumTriggerPercent}% entry trigger.`
@@ -74,3 +74,20 @@ function buildInsight(snapshot: TradingSnapshot, lead?: MarketQuote) {
 
 const signedPercent = (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
 const quotesLabel = (count: number) => `${count || 'eligible'} market${count === 1 ? '' : 's'}`;
+
+function executionGuardrail(snapshot: TradingSnapshot) {
+  if (snapshot.executionMode === 'mainnet-live') {
+    return `Real Spot buys capped at ${snapshot.configuration.orderSize.toFixed(2)} USDT; withdrawals unused`;
+  }
+  if (snapshot.executionMode === 'mainnet-readonly') return 'Production Orders locked';
+  if (snapshot.executionMode === 'testnet') return 'Binance Spot Testnet Orders only';
+  return 'Simulated Paper Orders only';
+}
+
+function cadenceLabel(snapshot: TradingSnapshot) {
+  const seconds = Math.max(
+    5,
+    Math.round((snapshot.configuration.lookbackMinutes * 60) / snapshot.configuration.recheckInterval),
+  );
+  return `about every ${seconds} second${seconds === 1 ? '' : 's'}`;
+}

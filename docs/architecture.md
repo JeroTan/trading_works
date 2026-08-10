@@ -11,6 +11,7 @@ HTTP route -> application module -> domain model
                           |-> market-data port -> Binance market-data adapter
                           |-> account port      -> Binance mainnet observation adapter
                           |-> execution port   -> paper, Binance Testnet, or guarded mainnet adapter
+                          |-> state ports      -> local SQLite session and Order Intent adapter
                           |-> payout port      -> provider translator -> wallet adapter
                           `-> companion port   -> LangGraph -> Cloudflare AI adapter
 ```
@@ -21,13 +22,13 @@ Bounded-context ownership, model classifications, invariants, and rejected vocab
 
 ## Runtime boundary
 
-`npm run dev` and `npm start` own Trading Session lifetime. Closing a browser tab does not stop server work; stopping Node process does. MVP state is process-local and resets after restart. Mainnet live Start then refuses to proceed when non-USDT Spot assets exist because it cannot prove they belong to current runtime. Durable state, authentication, and multi-user isolation remain future work.
+`npm run dev` and `npm start` own active scheduling. Closing a browser tab does not stop server work. Local SQLite under `.trading-works/runtime.sqlite` persists configuration, Positions, risk baseline, trailing thresholds, cooldowns, activity, and Order Intents across Node restarts. Restored Entry Automation starts paused; Exit Supervisor and uncertain-Order reconciliation start immediately when managed exposure may exist. Authentication and multi-user isolation remain future work.
 
 ## Safety boundary
 
 Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. Mainnet read-only observes production balances while rejecting Orders. Mainnet live uses production credentials for Spot MARKET Orders only after explicit Start confirmation and server readiness checks; withdrawals and transfers remain unused. Companion can use read-only Inspections; it cannot start trading, change risk, select markets, or place Orders. Loss Limit changes session to `halted`, blocks entries, and liquidates tracked Positions; failed exits remain on close-only retry.
 
-Testnet and mainnet live Orders carry stable client Order IDs. Ambiguous network outcomes remain pending, observe a minimum 30-second negative-query grace, and reconcile before every later cycle even if entry signal disappears. Pause waits for active execution and reconciliation before returning its final snapshot; unresolved outcomes keep session running rather than claim a settled pause. Mainnet live enforces configured hard USDT cap, one concurrent Position, at most 5% Loss Limit, exchange MARKET_LOT_SIZE on exits, and net commission-aware Order Fills.
+Testnet and mainnet live Orders carry stable client Order IDs. Order Intent persists before POST; ambiguous outcomes observe a minimum 30-second negative-query grace and reconcile after restart or before later decisions. Trading Session state persists before fill acknowledgement removes Order Intent. Pause waits for active execution and reconciliation, blocks new buys, and leaves Exit Supervisor active for managed Positions. Mainnet live enforces configured hard USDT cap, one concurrent Position, at most 5% Loss Limit, Spot/MARKET eligibility, notional bounds, exchange MARKET_LOT_SIZE on exits, and net commission-aware Order Fills.
 
 ## Companion boundary and timing
 

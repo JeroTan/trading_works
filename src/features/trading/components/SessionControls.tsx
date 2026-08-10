@@ -52,9 +52,11 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
           <h1 id="session-heading" className="text-lg font-semibold tracking-tight">
             {mainnetReadOnly
               ? mainnetConnected ? 'Production account connected' : 'Production account unavailable'
-              : mainnetLive
-                ? running ? 'Live automation running' : 'Live automation paused'
-              : running ? 'Automation running' : snapshot.status === 'halted' ? 'Session halted' : 'Automation paused'}
+              : snapshot.status === 'halted'
+                ? mainnetLive ? 'Live session halted' : 'Session halted'
+                : mainnetLive
+                  ? running ? 'Live automation running' : 'Live automation paused'
+                  : running ? 'Automation running' : 'Automation paused'}
           </h1>
           <span className="rounded-full border border-line px-2 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-muted">
             {mainnetReadOnly ? 'MAINNET · READ ONLY' : mainnetLive ? 'LIVE · REAL MONEY' : snapshot.executionMode}
@@ -63,14 +65,17 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
         <p className="mt-1 max-w-2xl text-sm leading-6 text-ink-muted">
           {mainnetReadOnly
             ? 'Live Binance balances are visible. Production order execution is locked in this mode.'
-            : mainnetLive
-              ? 'Real Binance Spot market orders are enabled after confirmation. Loss Limit halts entries and exits tracked positions.'
-            : closingAfterHalt
-              ? `${snapshot.haltReason ?? 'Loss Limit reached.'} Retrying exits until all positions close.`
-              : snapshot.haltReason ??
-                (running
-                  ? 'Checking eligible markets every minute. Loss Limit closes positions and halts entries.'
-                  : 'Review risk settings, then start when ready. Paused positions are not monitored.')}
+            : snapshot.status === 'halted'
+              ? closingAfterHalt
+                ? `${snapshot.haltReason ?? 'Loss Limit reached.'} Retrying exits until all positions close.`
+                : snapshot.haltReason ?? 'Loss Limit halted this session.'
+              : mainnetLive
+                ? 'Real Binance Spot market orders are enabled after confirmation. Pausing blocks buys while managed risk exits continue.'
+                : running
+                  ? 'Checking eligible markets on the configured cadence. Loss Limit closes positions and halts entries.'
+                  : snapshot.positions.length > 0
+                    ? 'New entries are paused. Stop Loss, Take Profit, trailing exits, and Loss Limit protection remain active.'
+                    : 'Review risk settings, then start when ready.'}
         </p>
       </div>
 

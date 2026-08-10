@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { BinanceTestnetExecutionAdapter } from './binance-testnet-execution';
+import { InMemoryOrderIntentRepository } from './in-memory-order-intent-repository';
 
 describe('BinanceTestnetExecutionAdapter', () => {
   it('requires both Binance Spot Testnet credentials', () => {
@@ -140,6 +141,38 @@ describe('BinanceTestnetExecutionAdapter', () => {
     await expect(adapter.reconcilePending()).rejects.toThrow('reconciliation grace');
     nowMs += 31_000;
     await expect(adapter.reconcilePending()).resolves.toEqual([]);
+  });
+
+  it('reconciles a durable ambiguous Order Intent after adapter restart', async () => {
+    const intentRepository = new InMemoryOrderIntentRepository();
+    const first = new BinanceTestnetExecutionAdapter({
+      apiKey: 'key',
+      apiSecret: 'secret',
+      intentRepository,
+      intentScope: 'testnet',
+      createClientOrderId: () => 'tw-order-restart',
+      now: fixedNow,
+      fetch: async (_input, init) => init?.method === 'POST'
+        ? Promise.reject(new TypeError('socket closed'))
+        : new Response('{"code":-2013,"msg":"Order does not exist."}', { status: 400 }),
+    });
+    await expect(
+      first.placeOrder({ side: 'buy', symbol: 'BTCUSDT', quoteAmount: 100, referencePrice: 50 }),
+    ).rejects.toThrow('outcome is unknown');
+
+    const restored = new BinanceTestnetExecutionAdapter({
+      apiKey: 'key',
+      apiSecret: 'secret',
+      intentRepository,
+      intentScope: 'testnet',
+      now: fixedNow,
+      fetch: async () => orderResponse(),
+    });
+    const fills = await restored.reconcilePending();
+
+    expect(fills).toEqual([expect.objectContaining({ intentId: 'tw-order-restart', symbol: 'BTCUSDT' })]);
+    restored.acknowledgeFill(fills[0]!);
+    expect(intentRepository.listOrderIntents('testnet')).toEqual([]);
   });
 });
 
