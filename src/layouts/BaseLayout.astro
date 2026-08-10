@@ -55,7 +55,9 @@ const pathname = Astro.url.pathname;
             AI companion
           </a>
         </nav>
-        <div id="header-action" class="min-w-8"></div>
+        <div id="header-action" class="min-w-8">
+          <slot name="headerAction" />
+        </div>
       </header>
       <main id="main-content" tabindex="-1" class="pt-4">
         <slot />

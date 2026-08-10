@@ -1,0 +1,19 @@
+import type { APIRoute } from 'astro';
+import { z } from 'zod';
+
+import { getTradingRuntime } from '@/server/bootstrap/trading-runtime';
+import { errorMessage, json, problem } from '@/server/http/responses';
+
+const controlSchema = z.object({ action: z.enum(['start', 'pause']) }).strict();
+
+export const POST: APIRoute = async ({ request }) => {
+  try {
+    const parsed = controlSchema.safeParse(await request.json());
+    if (!parsed.success) return problem('Action must be start or pause.');
+    const engine = getTradingRuntime().engine;
+    const snapshot = parsed.data.action === 'start' ? await engine.start() : engine.pause();
+    return json(snapshot);
+  } catch (error) {
+    return problem(errorMessage(error), 500);
+  }
+};
