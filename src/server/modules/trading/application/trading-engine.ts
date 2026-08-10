@@ -81,6 +81,9 @@ class InMemoryTradingEngine implements TradingEngine {
   }
 
   private async startTransition() {
+    if (this.executionMode === 'mainnet-readonly') {
+      throw new Error('Mainnet read-only mode cannot start a Trading Session.');
+    }
     if (this.status === 'running') return this.snapshot();
     if (this.status === 'halted' && this.positions.length > 0) {
       throw new Error('Cannot start a new session while Loss Limit exits remain open.');

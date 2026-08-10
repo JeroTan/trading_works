@@ -9,6 +9,34 @@ import { SessionControls } from './SessionControls';
 afterEach(cleanup);
 
 describe('SessionControls', () => {
+  it('shows production account as read-only and blocks Trading Session start', () => {
+    renderControls({
+      snapshot: snapshot({
+        executionMode: 'mainnet-readonly',
+        account: {
+          status: 'connected',
+          environment: 'binance-mainnet',
+          observedAt: '2026-08-10T08:00:00.000Z',
+          spotUsdt: 0,
+          fundingUsdt: 12.3456789,
+          totalUsdt: 12.3456789,
+          safeguards: {
+            ipRestricted: true,
+            readingEnabled: true,
+            spotTradingEnabled: true,
+            withdrawalsEnabled: false,
+            transfersEnabled: false,
+          },
+          error: null,
+        },
+      }),
+    });
+
+    expect((screen.getByRole('button', { name: 'Trading locked' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('MAINNET · READ ONLY')).toBeTruthy();
+    expect(screen.queryByRole('spinbutton', { name: /Loss Limit/i })).toBeNull();
+  });
+
   it('lets Operator start and pause Trading Session through one control', () => {
     const onControl = vi.fn(async () => undefined);
     const { rerender } = renderControls({ snapshot: snapshot({ status: 'paused' }), onControl });
@@ -74,6 +102,7 @@ function snapshot(overrides: Partial<TradingSnapshot> = {}): TradingSnapshot {
   return {
     status: 'paused',
     executionMode: 'testnet',
+    account: null,
     cashBalance: 1_000,
     equity: 1_000,
     startingEquity: 1_000,

@@ -15,8 +15,12 @@ A continuous attempt to monitor eligible markets and place Orders until paused o
 _Avoid_: Bot process, trader, GraphTrade
 
 **Execution Mode**:
-The environment where Orders are filled: simulated paper trading or Binance Spot Testnet.
+The configured Order capability: simulated paper fills, Binance Spot Testnet fills, or mainnet read-only observation where Orders are prohibited.
 _Avoid_: Test mode, live mode
+
+**Account Observation**:
+A timestamped, read-only view of production Binance Spot and Funding USDT plus API safeguards. It never authorizes an Order or transfer.
+_Avoid_: Session balance, portfolio equity, execution balance
 
 **Paper Trade**:
 A simulated Order Fill produced from market data without reaching an exchange account.
@@ -67,6 +71,10 @@ _Avoid_: Coin selection, favorites
 **Realized P&L**:
 The accumulated gain or loss from closed Positions in the current Trading Session.
 _Avoid_: Income, wallet balance
+
+**Session Cash**:
+The process-local quote balance used by a paper or Spot Testnet Trading Session.
+_Avoid_: Wallet balance, Binance balance, available balance
 
 **Equity**:
 Current cash plus marked value of open Positions.

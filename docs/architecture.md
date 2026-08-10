@@ -9,6 +9,7 @@ Server code is organized around deep domain modules:
 ```text
 HTTP route -> application module -> domain model
                           |-> market-data port -> Binance market-data adapter
+                          |-> account port      -> Binance mainnet read-only adapter
                           |-> execution port   -> paper or Binance Testnet adapter
                           |-> payout port      -> provider translator -> wallet adapter
                           `-> companion port   -> LangGraph -> Cloudflare AI adapter
@@ -24,7 +25,7 @@ Bounded-context ownership, model classifications, invariants, and rejected vocab
 
 ## Safety boundary
 
-MVP never submits mainnet orders. Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. Companion can use read-only Inspections; it cannot start trading, change risk, select markets, or place Orders. Loss Limit changes session to `halted`, blocks entries, and liquidates Positions; failed exits remain on close-only retry.
+MVP never submits mainnet orders. Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. Mainnet read-only mode uses production credentials only to observe Spot/Funding USDT and API safeguards; engine start and execution adapter both reject Orders. Companion can use read-only Inspections; it cannot start trading, change risk, select markets, or place Orders. Loss Limit changes session to `halted`, blocks entries, and liquidates Positions; failed exits remain on close-only retry.
 
 Testnet orders carry stable client order IDs. Ambiguous network outcomes remain pending, observe a minimum 30-second negative-query grace, and reconcile before every later cycle even if entry signal disappears. Pause waits for active execution and reconciliation before returning its final snapshot; unresolved outcomes keep session running rather than claim a settled pause.
 

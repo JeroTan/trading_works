@@ -122,7 +122,7 @@ export function createReadOnlyCompanionTools(getSnapshot: () => TradingSnapshot,
       lossLimit: 'Maximum Trading Session equity decline. Reaching it halts entries and liquidates open Positions; failed exits remain on close-only retry.',
       stopLoss: 'Per-Position decline from entry that triggers that Position exit.',
       takeProfit: 'Per-Position gain from entry that triggers that Position exit.',
-      executionModes: 'Paper simulates fills. Testnet submits orders only to Binance Spot Testnet. MVP has no mainnet mode.',
+      executionModes: 'Paper simulates fills. Testnet submits orders only to Binance Spot Testnet. Mainnet read-only observes production balances but cannot start or place Orders.',
     }),
     {
       name: 'explain_risk_settings',
