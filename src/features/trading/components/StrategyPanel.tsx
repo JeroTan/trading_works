@@ -33,8 +33,10 @@ export function StrategyPanel({ configuration, pending, onUpdate }: StrategyPane
         </div>
         <label className="flex min-h-11 items-center gap-3 rounded-xl border border-line bg-app-bg px-3">
           <span className="text-right">
-            <span className="block text-xs font-semibold">Auto-pick coins</span>
-            <span className="block text-[0.68rem] text-ink-faint">All eligible markets</span>
+            <span className="block text-xs font-semibold">Coins to scan</span>
+            <span className="block text-[0.68rem] text-ink-faint">
+              {configuration.autoUniverse ? 'Automatically scan all eligible markets' : 'Scan selected Watchlist only'}
+            </span>
           </span>
           <input
             type="checkbox"
@@ -70,7 +72,9 @@ export function StrategyPanel({ configuration, pending, onUpdate }: StrategyPane
             })}
           </div>
           <p className="mt-2 text-xs leading-5 text-ink-faint">
-            {configuration.autoUniverse ? 'Disabled while Auto-pick is on.' : 'Only selected markets can trigger new trades.'}
+            {configuration.autoUniverse
+              ? 'Watchlist disabled. Max positions still limits simultaneous trades.'
+              : 'Only selected markets can trigger new trades.'}
           </p>
         </fieldset>
 

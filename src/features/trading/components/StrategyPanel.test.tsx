@@ -13,10 +13,11 @@ describe('StrategyPanel', () => {
     const onUpdate = vi.fn(async () => undefined);
     render(<StrategyPanel configuration={configuration()} pending={false} onUpdate={onUpdate} />);
 
-    expect((screen.getByRole('checkbox', { name: /Auto-pick coins/i }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: /Coins to scan/i }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText('Automatically scan all eligible markets')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'BTC' }).matches(':disabled')).toBe(true);
 
-    fireEvent.click(screen.getByRole('checkbox', { name: /Auto-pick coins/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Coins to scan/i }));
     expect(onUpdate).toHaveBeenCalledWith({ autoUniverse: false });
   });
 

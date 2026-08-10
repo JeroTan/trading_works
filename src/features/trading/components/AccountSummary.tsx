@@ -5,12 +5,20 @@ import type { AccountObservation } from '../types';
 interface AccountSummaryProps {
   account: AccountObservation;
   formatDisplay: (value: number) => string;
+  managedPositionValueUsdt: number;
   sessionPnl: number;
   returnPercent: number;
   startedAt: string | null;
 }
 
-export function AccountSummary({ account, formatDisplay, sessionPnl, returnPercent, startedAt }: AccountSummaryProps) {
+export function AccountSummary({
+  account,
+  formatDisplay,
+  managedPositionValueUsdt,
+  sessionPnl,
+  returnPercent,
+  startedAt,
+}: AccountSummaryProps) {
   if (account.status === 'unavailable') {
     return (
       <section className="panel border-negative/35 p-4" role="alert" aria-labelledby="account-unavailable-heading">
@@ -28,17 +36,18 @@ export function AccountSummary({ account, formatDisplay, sessionPnl, returnPerce
 
   const revenueDirection = sessionPnl > 0 ? 'positive' : sessionPnl < 0 ? 'negative' : 'neutral';
   const RevenueIcon = revenueDirection === 'positive' ? ArrowUpRight : revenueDirection === 'negative' ? ArrowDownRight : Minus;
+  const portfolioValueUsdt = account.totalUsdt + managedPositionValueUsdt;
 
   return (
     <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Real Binance account summary">
       <AccountCard
-        label="Observed USDT total"
-        value={formatDisplay(account.totalUsdt)}
-        detail={formatUsdt(account.totalUsdt)}
+        label="Total portfolio value"
+        value={formatDisplay(portfolioValueUsdt)}
+        detail={`Cash ${formatDisplay(account.totalUsdt)} · Positions ${formatDisplay(managedPositionValueUsdt)}`}
         icon={CircleDollarSign}
       />
       <AccountCard
-        label="Spot available"
+        label="Available USDT cash"
         value={formatUsdt(account.spotAvailableUsdt)}
         detail={`${formatUsdt(account.spotUsdt)} total Spot`}
         icon={Landmark}
@@ -75,7 +84,7 @@ function AccountCard({ label, value, detail, icon: Icon, tone, live }: AccountCa
       <p aria-live={live ? 'polite' : undefined} className={`mt-2 truncate font-mono text-base font-semibold numbers sm:text-lg ${tone === 'positive' ? 'text-positive' : tone === 'negative' ? 'text-negative' : 'text-ink'}`}>
         {value}
       </p>
-      <p className="mt-1 truncate text-xs text-ink-faint">{detail}</p>
+      <p className="mt-1 text-xs leading-5 text-ink-faint">{detail}</p>
     </article>
   );
 }

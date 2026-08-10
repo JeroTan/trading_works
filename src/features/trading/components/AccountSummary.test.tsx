@@ -14,13 +14,18 @@ describe('AccountSummary', () => {
       <AccountSummary
         account={connectedAccount}
         formatDisplay={(value) => `$${value.toFixed(2)}`}
+        managedPositionValueUsdt={2.5}
         sessionPnl={1.25}
         returnPercent={6.25}
         startedAt="2026-08-10T08:00:00.000Z"
       />,
     );
 
-    expect(screen.getAllByText('12.34567890 USDT')).toHaveLength(2);
+    expect(screen.getByText('Total portfolio value')).toBeTruthy();
+    expect(screen.getByText('$14.85')).toBeTruthy();
+    expect(screen.getByText('Cash $12.35 · Positions $2.50')).toBeTruthy();
+    expect(screen.getByText('Available USDT cash')).toBeTruthy();
+    expect(screen.getByText('12.34567890 USDT')).toBeTruthy();
     expect(screen.getByText('0.00000000 USDT')).toBeTruthy();
     expect(screen.getByText('Session revenue')).toBeTruthy();
     expect(screen.getByText('+$1.25').classList.contains('text-positive')).toBe(true);
@@ -45,6 +50,7 @@ describe('AccountSummary', () => {
           error: 'Invalid API-key, IP, or permissions for action.',
         }}
         formatDisplay={(value) => `$${value.toFixed(2)}`}
+        managedPositionValueUsdt={0}
         sessionPnl={0}
         returnPercent={0}
         startedAt={null}
@@ -59,6 +65,7 @@ describe('AccountSummary', () => {
       <AccountSummary
         account={connectedAccount}
         formatDisplay={(value) => `$${value.toFixed(2)}`}
+        managedPositionValueUsdt={0}
         sessionPnl={-0.5}
         returnPercent={-2.5}
         startedAt="2026-08-10T08:00:00.000Z"
@@ -74,6 +81,7 @@ describe('AccountSummary', () => {
       <AccountSummary
         account={connectedAccount}
         formatDisplay={(value) => `$${value.toFixed(2)}`}
+        managedPositionValueUsdt={0}
         sessionPnl={0}
         returnPercent={0}
         startedAt={null}

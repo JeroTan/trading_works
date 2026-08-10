@@ -53,6 +53,10 @@ export function TradingWorkspace() {
         <AccountSummary
           account={snapshot.account}
           formatDisplay={format}
+          managedPositionValueUsdt={snapshot.positions.reduce(
+            (total, position) => total + position.baseQuantity * position.currentPrice,
+            0,
+          )}
           sessionPnl={snapshot.equity - snapshot.startingEquity}
           returnPercent={snapshot.returnPercent}
           startedAt={snapshot.startedAt}
