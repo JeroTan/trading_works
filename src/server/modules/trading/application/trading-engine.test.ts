@@ -99,6 +99,20 @@ describe('TradingEngine', () => {
     await expect(engine.start()).rejects.toThrow('Loss Limit exits remain open');
   });
 
+  it('halts when exit slippage crosses the Loss Limit', async () => {
+    const marketData = new SequenceMarketData([
+      [quote('BTCUSDT', 100, 4)],
+      [quote('BTCUSDT', 96, -4)],
+    ]);
+    const engine = createTradingEngine({ marketData, execution: new SlippageSellExecution(), now: fixedNow });
+    engine.configure({ lossLimitPercent: 0.5, stopLossPercent: 3 });
+
+    await engine.start();
+    await engine.runCycle();
+
+    expect(engine.snapshot()).toMatchObject({ status: 'halted', cashBalance: 994, realizedPnl: -6 });
+  });
+
   it('preserves Loss Limit baseline when a paused session resumes', async () => {
     const marketData = new SequenceMarketData([
       [quote('BTCUSDT', 100, 4)],
@@ -110,7 +124,7 @@ describe('TradingEngine', () => {
 
     await engine.start();
     await engine.runCycle();
-    engine.pause();
+    await engine.pause();
     await engine.start();
 
     expect(engine.snapshot()).toMatchObject({ startingEquity: 1_000, equity: 998, returnPercent: -0.2 });
@@ -122,11 +136,48 @@ describe('TradingEngine', () => {
 
     const starting = engine.start();
     await marketData.requested;
-    engine.pause();
+    const pausing = engine.pause();
     marketData.resolve([quote('BTCUSDT', 100, 4)]);
-    await starting;
+    await Promise.all([starting, pausing]);
 
     expect(engine.snapshot()).toMatchObject({ status: 'paused', positions: [] });
+  });
+
+  it('waits for an in-flight fill before returning the paused snapshot', async () => {
+    const execution = new DeferredBuyExecution();
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 100, 4)]),
+      execution,
+      now: fixedNow,
+    });
+
+    const starting = engine.start();
+    await execution.requested;
+    let pauseResolved = false;
+    const pausing = engine.pause().then((snapshot) => {
+      pauseResolved = true;
+      return snapshot;
+    });
+    await Promise.resolve();
+    expect(pauseResolved).toBe(false);
+    execution.resolve();
+    const [, pausedSnapshot] = await Promise.all([starting, pausing]);
+
+    expect(pausedSnapshot).toMatchObject({ status: 'paused', positions: [{ symbol: 'BTCUSDT' }] });
+  });
+
+  it('tracks an ambiguous buy on the next cycle even after its signal disappears', async () => {
+    const marketData = new SequenceMarketData([
+      [quote('BTCUSDT', 100, 4)],
+      [quote('BTCUSDT', 101, 0)],
+    ]);
+    const engine = createTradingEngine({ marketData, execution: new ReconciledBuyExecution(), now: fixedNow });
+
+    await engine.start();
+    expect(engine.snapshot().positions).toEqual([]);
+    await engine.runCycle();
+
+    expect(engine.snapshot()).toMatchObject({ cashBalance: 900, positions: [{ symbol: 'BTCUSDT' }] });
   });
 
   it('rejects non-USDT Watchlist markets at the domain boundary', () => {
@@ -254,6 +305,35 @@ class DeferredMarketData implements MarketDataPort {
   }
 }
 
+class DeferredBuyExecution implements ExecutionPort {
+  private signalRequested!: () => void;
+  private resolveFill!: (fill: Awaited<ReturnType<ExecutionPort['placeOrder']>>) => void;
+  readonly requested = new Promise<void>((resolve) => {
+    this.signalRequested = resolve;
+  });
+  private readonly fill = new Promise<Awaited<ReturnType<ExecutionPort['placeOrder']>>>((resolve) => {
+    this.resolveFill = resolve;
+  });
+
+  placeOrder(request: OrderRequest) {
+    this.signalRequested();
+    if (request.side === 'sell') return new RecordingExecution().placeOrder(request);
+    return this.fill;
+  }
+
+  resolve() {
+    this.resolveFill({
+      id: 'deferred-buy',
+      side: 'buy',
+      symbol: 'BTCUSDT',
+      quoteAmount: 100,
+      baseQuantity: 1,
+      price: 100,
+      filledAt: fixedNow().toISOString(),
+    });
+  }
+}
+
 class RecordingExecution implements ExecutionPort {
   async placeOrder(request: OrderRequest) {
     const baseQuantity = request.side === 'buy' ? request.quoteAmount / request.referencePrice : request.baseQuantity;
@@ -272,5 +352,44 @@ class FailingSellExecution extends RecordingExecution {
   override placeOrder(request: OrderRequest) {
     if (request.side === 'sell') return Promise.reject(new Error('Testnet unavailable.'));
     return super.placeOrder(request);
+  }
+}
+
+class SlippageSellExecution extends RecordingExecution {
+  override placeOrder(request: OrderRequest) {
+    if (request.side === 'buy') return super.placeOrder(request);
+    return Promise.resolve({
+      id: 'paper-slippage',
+      ...request,
+      quoteAmount: request.baseQuantity * 94,
+      price: 94,
+      filledAt: fixedNow().toISOString(),
+    });
+  }
+}
+
+class ReconciledBuyExecution extends RecordingExecution {
+  private pending = false;
+
+  override placeOrder(request: OrderRequest) {
+    if (request.side === 'buy' && !this.pending) {
+      this.pending = true;
+      return Promise.reject(new Error('Order outcome unknown.'));
+    }
+    return super.placeOrder(request);
+  }
+
+  async reconcilePending() {
+    if (!this.pending) return [];
+    this.pending = false;
+    return [{
+      id: 'reconciled-buy',
+      side: 'buy' as const,
+      symbol: 'BTCUSDT',
+      quoteAmount: 100,
+      baseQuantity: 1,
+      price: 100,
+      filledAt: fixedNow().toISOString(),
+    }];
   }
 }

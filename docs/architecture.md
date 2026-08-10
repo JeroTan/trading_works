@@ -2,6 +2,8 @@
 
 Trading Works uses Astro for server-rendered routes and React islands for interactive workspaces. Feature code follows Bulletproof React grouping: each feature owns its components, client API, hooks, and types. Shared visual primitives stay in `src/components/ui`.
 
+Browser-safe API contracts live in `src/contracts`. HTTP mappers explicitly translate domain snapshots into those contracts so domain and client can evolve without server imports in browser features.
+
 Server code is organized around deep domain modules:
 
 ```text
@@ -21,6 +23,8 @@ Ports exist only where behavior varies: production-like external adapter plus in
 ## Safety boundary
 
 MVP never submits mainnet orders. Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. AI can inspect read-only tools; it cannot start trading, change risk, select markets, or place orders. Loss Limit changes session to `halted`, blocks entries, and liquidates Positions; failed exits remain on close-only retry.
+
+Testnet orders carry stable client order IDs. Ambiguous network outcomes remain pending and reconcile before every later cycle, even if entry signal disappears. Pause waits for active execution and reconciliation before returning its final snapshot.
 
 ## Companion timing
 

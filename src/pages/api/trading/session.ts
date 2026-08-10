@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { getTradingRuntime } from '@/server/bootstrap/trading-runtime';
 import { errorMessage, json, problem } from '@/server/http/responses';
+import { toTradingSnapshotContract } from '@/server/http/trading-mappers';
 
 const configurationSchema = z
   .object({
@@ -21,7 +22,7 @@ const configurationSchema = z
 
 export const GET: APIRoute = () => {
   try {
-    return json(getTradingRuntime().engine.snapshot());
+    return json(toTradingSnapshotContract(getTradingRuntime().engine.snapshot()));
   } catch (error) {
     return problem(errorMessage(error), 500);
   }
@@ -31,7 +32,7 @@ export const PATCH: APIRoute = async ({ request }) => {
   try {
     const parsed = configurationSchema.safeParse(await request.json());
     if (!parsed.success) return problem(parsed.error.issues[0]?.message ?? 'Invalid trading configuration.');
-    return json(getTradingRuntime().engine.configure(parsed.data));
+    return json(toTradingSnapshotContract(getTradingRuntime().engine.configure(parsed.data)));
   } catch (error) {
     return problem(errorMessage(error));
   }

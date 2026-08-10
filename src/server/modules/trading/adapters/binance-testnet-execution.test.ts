@@ -42,7 +42,9 @@ describe('BinanceTestnetExecutionAdapter', () => {
     const request = { side: 'buy' as const, symbol: 'BTCUSDT', quoteAmount: 100, referencePrice: 50 };
 
     await expect(adapter.placeOrder(request)).rejects.toThrow('outcome is unknown');
-    await expect(adapter.placeOrder(request)).resolves.toMatchObject({ id: '42', symbol: 'BTCUSDT' });
+    await expect(adapter.reconcilePending()).resolves.toEqual([
+      expect.objectContaining({ id: '42', symbol: 'BTCUSDT' }),
+    ]);
     expect(postCount).toBe(1);
     expect(queryCount).toBe(2);
   });

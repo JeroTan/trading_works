@@ -43,8 +43,10 @@ function createLocalAnswer(question: string, snapshot: TradingSnapshot) {
     answer = `Current guardrails: ${config.lossLimitPercent}% Loss Limit halts entries and closes all positions, ${config.stopLossPercent}% Stop Loss exits one position, and ${config.takeProfitPercent}% Take Profit exits a winner. Order size is ${config.orderSize} USDT with at most ${config.maxOpenPositions} open positions.`;
   } else if (/why|trade|buy|nothing/.test(normalized)) {
     const leader = [...snapshot.latestQuotes].sort((left, right) => right.momentumPercent - left.momentumPercent)[0];
-    answer = snapshot.status !== 'running'
-      ? `Trading is ${snapshot.status}. Start the Trading Session before it can scan and open paper positions.`
+    answer = snapshot.status === 'halted' && snapshot.positions.length > 0
+      ? `Trading is halted by Loss Limit and ${snapshot.positions.length} position${snapshot.positions.length === 1 ? ' is' : 's are'} still closing. Close-only retries continue; a new session cannot start yet.`
+      : snapshot.status !== 'running'
+        ? `Trading is ${snapshot.status}. Start the Trading Session before it can scan and open paper positions.`
       : leader
         ? `${leader.symbol} leads the latest scan at ${signedPercent(leader.momentumPercent)} over ${config.lookbackMinutes} minutes. Entry needs at least ${config.momentumTriggerPercent}%.`
         : 'Trading is running, but no market scan has completed yet.';

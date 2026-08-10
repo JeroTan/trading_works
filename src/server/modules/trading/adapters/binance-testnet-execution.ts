@@ -113,6 +113,21 @@ export class BinanceTestnetExecutionAdapter implements ExecutionPort {
     return orderToFill(order, request);
   }
 
+  async reconcilePending(): Promise<OrderFill[]> {
+    const fills: OrderFill[] = [];
+    for (const [pendingKey, pending] of this.pendingOrders) {
+      const order = await this.findOrder(pending);
+      if (!order) {
+        this.pendingOrders.delete(pendingKey);
+        continue;
+      }
+      const fill = orderToFill(order, pending.request);
+      this.pendingOrders.delete(pendingKey);
+      fills.push(fill);
+    }
+    return fills;
+  }
+
   private async findOrder(pending: PendingOrder): Promise<BinanceOrderResponse | null> {
     const parameters = new URLSearchParams({
       symbol: pending.request.symbol.toUpperCase(),

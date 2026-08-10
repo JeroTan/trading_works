@@ -15,6 +15,7 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
   useEffect(() => setLossLimit(String(snapshot.configuration.lossLimitPercent)), [snapshot.configuration.lossLimitPercent]);
 
   const running = snapshot.status === 'running';
+  const closingAfterHalt = snapshot.status === 'halted' && snapshot.positions.length > 0;
   const saveLossLimit = () => {
     const next = Number(lossLimit);
     if (Number.isFinite(next) && next >= 0.5 && next <= 50 && next !== snapshot.configuration.lossLimitPercent) {
@@ -40,7 +41,9 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
           </span>
         </div>
         <p className="mt-1 max-w-2xl text-sm leading-6 text-ink-muted">
-          {snapshot.haltReason ??
+          {closingAfterHalt
+            ? `${snapshot.haltReason ?? 'Loss Limit reached.'} Retrying exits until all positions close.`
+            : snapshot.haltReason ??
             (running
               ? 'Checking eligible markets every minute. Loss Limit closes positions and halts entries.'
               : 'Review risk settings, then start when ready. Paused positions are not monitored.')}
@@ -73,7 +76,7 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
         </label>
         <button
           type="button"
-          disabled={pending}
+          disabled={pending || closingAfterHalt}
           onClick={() => void onControl(running ? 'pause' : 'start')}
           className={`flex min-h-12 min-w-40 items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold transition-colors duration-200 disabled:cursor-wait disabled:opacity-60 ${
             running
@@ -81,14 +84,14 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
               : 'bg-brand text-app-bg hover:bg-brand-strong'
           }`}
         >
-          {pending ? (
+          {pending || closingAfterHalt ? (
             <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
           ) : running ? (
             <Pause aria-hidden="true" className="size-4 fill-current" />
           ) : (
             <Play aria-hidden="true" className="size-4 fill-current" />
           )}
-          {pending ? 'Updating…' : running ? 'Pause trading' : snapshot.status === 'halted' ? 'Start new session' : 'Start trading'}
+          {closingAfterHalt ? 'Closing positions…' : pending ? 'Updating…' : running ? 'Pause trading' : snapshot.status === 'halted' ? 'Start new session' : 'Start trading'}
         </button>
       </div>
     </section>

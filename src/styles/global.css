@@ -109,7 +109,7 @@ select:not(:disabled) {
 .panel {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: linear-gradient(180deg, rgb(17 25 35 / 0.98), rgb(13 19 27 / 0.98));
+  background: var(--surface);
   box-shadow: var(--shadow-panel);
 }
 
