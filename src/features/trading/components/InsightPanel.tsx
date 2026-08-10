@@ -48,7 +48,7 @@ export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
         </div>
         <ul className="mt-3 space-y-3 text-xs leading-5 text-ink-muted">
           <li className="flex gap-2"><CircleCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-positive" />No mainnet orders in MVP</li>
-          <li className="flex gap-2"><CircleCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-positive" />Loss Limit halts new orders</li>
+          <li className="flex gap-2"><CircleCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-positive" />Loss Limit closes positions and halts entries</li>
           <li className="flex gap-2"><Clock3 aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-info" />Market scan every 60 seconds</li>
         </ul>
       </section>

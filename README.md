@@ -4,11 +4,12 @@ Beginner-facing crypto automation MVP. Astro serves two pages; React islands own
 
 ## MVP
 
-- `/` — Trading workspace with one Start/Pause control, Loss Limit, live Binance chart, Auto Universe or Watchlist, strategy settings, positions, activity, display currency, and payout destination preview.
+- `/` — Trading workspace with one Start/Pause control, Loss Limit, live Binance chart, 12-market liquid Auto Universe or manual Watchlist, strategy settings, positions, activity, display currency, and payout destination preview.
 - `/companion` — LangGraph AI companion with read-only session, market, and risk tools.
 - Paper execution by default. Binance Spot Testnet optional. Mainnet absent.
 - Payout translators for Binance, Maya, GCash, and card. Transfers disabled in app runtime.
 - Process-local state. Restarting Node resets session.
+- Loss Limit halts entries and liquidates Positions. Failed exits remain in close-only retry until flat.
 
 Strategy follows reference bot's core idea: scan liquid USDT markets for short-window volatility, open bounded positions after momentum trigger, and exit at Stop Loss or Take Profit. Defaults remain editable and paper-safe.
 

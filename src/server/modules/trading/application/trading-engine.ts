@@ -67,13 +67,23 @@ class InMemoryTradingEngine implements TradingEngine {
 
   async start() {
     if (this.status === 'running') return this.snapshot();
+    if (this.status === 'halted' && this.positions.length > 0) {
+      throw new Error('Cannot start a new session while Loss Limit exits remain open.');
+    }
+    const startsNewSession = this.startedAt === null || this.status === 'halted';
     this.status = 'running';
     this.haltReason = null;
-    this.startedAt = this.timestamp();
-    this.startingEquity = this.calculateEquity();
-    this.record('session_started', `${this.executionMode === 'paper' ? 'Paper' : 'Testnet'} trading started.`);
+    if (startsNewSession) {
+      this.startedAt = this.timestamp();
+      this.startingEquity = this.calculateEquity();
+      this.realizedPnl = 0;
+    }
+    this.record(
+      'session_started',
+      `${this.executionMode === 'paper' ? 'Paper' : 'Testnet'} trading ${startsNewSession ? 'started' : 'resumed'}.`,
+    );
     const snapshot = await this.runCycle();
-    if (this.status === 'running') this.ensureSchedule();
+    if (this.status === 'running' || (this.status === 'halted' && this.positions.length > 0)) this.ensureSchedule();
     return snapshot;
   }
 
@@ -92,7 +102,9 @@ class InMemoryTradingEngine implements TradingEngine {
   }
 
   async runCycle() {
-    if (this.status !== 'running') return this.snapshot();
+    if (this.status !== 'running' && !(this.status === 'halted' && this.positions.length > 0)) {
+      return this.snapshot();
+    }
     if (this.activeCycle) return this.activeCycle;
 
     this.activeCycle = this.performCycle();
@@ -114,22 +126,38 @@ class InMemoryTradingEngine implements TradingEngine {
   }
 
   private async scanAndTrade() {
-
+    const heldSymbols = this.positions.map((position) => position.symbol);
+    const exitOnly = this.status === 'halted';
     const quotes = await this.marketData.scanMarkets({
-      universe: this.configuration.autoUniverse ? 'auto' : this.configuration.watchlist,
+      universe: exitOnly
+        ? heldSymbols
+        : this.configuration.autoUniverse
+          ? 'auto'
+          : this.configuration.watchlist,
       lookbackMinutes: this.configuration.lookbackMinutes,
-      includeSymbols: this.positions.map((position) => position.symbol),
+      includeSymbols: heldSymbols,
     });
+    if (this.status === 'paused') return this.snapshot();
     this.latestQuotes = quotes;
     this.lastScanAt = this.timestamp();
     this.markPositions(quotes);
-    await this.closeTriggeredPositions();
-    if (this.enforceLossLimit()) {
-      this.stopSchedule();
+
+    if (exitOnly) {
+      await this.liquidateHaltedPositions();
       return this.snapshot();
     }
+
+    const drawdownPercent = this.lossLimitDrawdown();
+    if (drawdownPercent >= this.configuration.lossLimitPercent) {
+      this.haltForLossLimit(drawdownPercent);
+      await this.liquidateHaltedPositions();
+      return this.snapshot();
+    }
+
+    await this.closeTriggeredPositions();
+    if (this.status !== 'running') return this.snapshot();
     await this.openTriggeredPositions(quotes);
-    this.record('scan_completed', `Checked ${quotes.length} eligible markets.`);
+    if (this.status === 'running') this.record('scan_completed', `Checked ${quotes.length} eligible markets.`);
     return this.snapshot();
   }
 
@@ -164,6 +192,7 @@ class InMemoryTradingEngine implements TradingEngine {
       .slice(0, capacity);
 
     for (const quote of candidates) {
+      if (this.status !== 'running') break;
       if (this.cashBalance < this.configuration.orderSize) break;
       const fill = await this.execution.placeOrder({
         side: 'buy',
@@ -194,18 +223,11 @@ class InMemoryTradingEngine implements TradingEngine {
     );
 
     for (const position of positionsToClose) {
-      const fill = await this.execution.placeOrder({
-        side: 'sell',
-        symbol: position.symbol,
-        baseQuantity: position.baseQuantity,
-        referencePrice: position.currentPrice,
-      });
-      const pnl = fill.quoteAmount - position.quoteAmount;
-      this.cashBalance += fill.quoteAmount;
-      this.realizedPnl += pnl;
-      this.positions = this.positions.filter((item) => item.symbol !== position.symbol);
-      const exitReason = pnl >= 0 ? 'take profit' : 'stop loss';
-      this.record('position_closed', `Closed ${position.symbol} by ${exitReason} for ${formatSignedUsdt(pnl)}.`);
+      if (this.status !== 'running') break;
+      const exitReason = position.unrealizedPnlPercent >= this.configuration.takeProfitPercent
+        ? 'take profit'
+        : 'stop loss';
+      await this.closePosition(position, exitReason);
     }
   }
 
@@ -224,16 +246,43 @@ class InMemoryTradingEngine implements TradingEngine {
     });
   }
 
-  private enforceLossLimit() {
+  private lossLimitDrawdown() {
     const equity = this.calculateEquity();
-    const drawdownPercent = this.startingEquity === 0 ? 0 : ((this.startingEquity - equity) / this.startingEquity) * 100;
-    if (drawdownPercent < this.configuration.lossLimitPercent) return false;
+    return this.startingEquity === 0 ? 0 : ((this.startingEquity - equity) / this.startingEquity) * 100;
+  }
 
+  private haltForLossLimit(drawdownPercent: number) {
     const formattedDrawdown = roundPercent(drawdownPercent).toFixed(2);
     this.status = 'halted';
     this.haltReason = `Loss Limit reached (${formattedDrawdown}%).`;
-    this.record('session_halted', `${this.haltReason} No new orders will be placed.`);
-    return true;
+    this.record('session_halted', `${this.haltReason} Closing positions; no new orders will be placed.`);
+    if (this.positions.length === 0) this.stopSchedule();
+  }
+
+  private async liquidateHaltedPositions() {
+    for (const position of [...this.positions]) {
+      try {
+        await this.closePosition(position, 'Loss Limit');
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Unknown execution error.';
+        this.record('scan_failed', `Loss Limit exit failed for ${position.symbol}. ${message}`);
+      }
+    }
+    if (this.positions.length === 0) this.stopSchedule();
+  }
+
+  private async closePosition(position: Position, exitReason: string) {
+    const fill = await this.execution.placeOrder({
+      side: 'sell',
+      symbol: position.symbol,
+      baseQuantity: position.baseQuantity,
+      referencePrice: position.currentPrice,
+    });
+    const pnl = fill.quoteAmount - position.quoteAmount;
+    this.cashBalance += fill.quoteAmount;
+    this.realizedPnl += pnl;
+    this.positions = this.positions.filter((item) => item.symbol !== position.symbol);
+    this.record('position_closed', `Closed ${position.symbol} by ${exitReason} for ${formatSignedUsdt(pnl)}.`);
   }
 
   private calculateEquity() {
@@ -285,5 +334,8 @@ function validateConfiguration(configuration: TradingConfiguration): TradingConf
   }
   const watchlist = [...new Set(configuration.watchlist.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))];
   if (!configuration.autoUniverse && watchlist.length === 0) throw new Error('Watchlist needs at least one market.');
+  if (watchlist.some((symbol) => !/^[A-Z0-9]{1,16}USDT$/.test(symbol))) {
+    throw new Error('Watchlist supports Binance USDT spot symbols only.');
+  }
   return { ...configuration, watchlist };
 }

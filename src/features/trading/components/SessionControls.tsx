@@ -42,7 +42,7 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
         <p className="mt-1 max-w-2xl text-sm leading-6 text-ink-muted">
           {snapshot.haltReason ??
             (running
-              ? 'Checking eligible markets every minute. Loss Limit can halt the whole session.'
+              ? 'Checking eligible markets every minute. Loss Limit closes positions and halts entries.'
               : 'Review risk settings, then start when ready. Paused positions are not monitored.')}
         </p>
       </div>

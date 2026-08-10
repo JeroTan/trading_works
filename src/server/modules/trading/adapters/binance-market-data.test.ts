@@ -25,4 +25,79 @@ describe('BinanceMarketDataAdapter', () => {
       },
     ]);
   });
+
+  it('excludes stablecoin pairs from Auto Universe', async () => {
+    const adapter = new BinanceMarketDataAdapter({
+      fetch: async (input) => {
+        const url = String(input);
+        if (url.includes('/ticker/24hr')) {
+          return jsonResponse([
+            ticker('RLUSDUSDT', 9_000_000),
+            ticker('USTCUSDT', 8_000_000),
+            ticker('BTCUSDT', 7_000_000),
+          ]);
+        }
+        return jsonResponse(klineRows());
+      },
+    });
+
+    const quotes = await adapter.scanMarkets({ universe: 'auto', lookbackMinutes: 5 });
+
+    expect(quotes.map((quote) => quote.symbol)).toEqual(['BTCUSDT']);
+  });
+
+  it('prioritizes held positions before the bounded entry universe', async () => {
+    const klineRequests: string[] = [];
+    const adapter = new BinanceMarketDataAdapter({
+      maxAutoMarkets: 20,
+      fetch: async (input) => {
+        const url = String(input);
+        if (url.includes('/ticker/24hr')) {
+          return jsonResponse(Array.from({ length: 20 }, (_, index) => ticker(`COIN${index}USDT`, 20 - index)));
+        }
+        klineRequests.push(url);
+        return jsonResponse(klineRows());
+      },
+    });
+
+    const quotes = await adapter.scanMarkets({
+      universe: 'auto',
+      lookbackMinutes: 5,
+      includeSymbols: ['HELDUSDT'],
+    });
+
+    expect(quotes).toHaveLength(20);
+    expect(quotes[0].symbol).toBe('HELDUSDT');
+    expect(klineRequests[0]).toContain('symbol=HELDUSDT');
+  });
+
+  it('fails the cycle when held-position market data is missing', async () => {
+    const adapter = new BinanceMarketDataAdapter({
+      fetch: async (input) => {
+        const url = String(input);
+        if (url.includes('/ticker/24hr')) return jsonResponse([ticker('BTCUSDT', 1_000_000)]);
+        if (url.includes('symbol=HELDUSDT')) return new Response('unavailable', { status: 503 });
+        return jsonResponse(klineRows());
+      },
+    });
+
+    await expect(
+      adapter.scanMarkets({ universe: 'auto', lookbackMinutes: 5, includeSymbols: ['HELDUSDT'] }),
+    ).rejects.toThrow('Held-position market data unavailable: HELDUSDT.');
+  });
 });
+
+const ticker = (symbol: string, quoteVolume: number) => ({
+  symbol,
+  openPrice: '100',
+  lastPrice: '101',
+  quoteVolume: String(quoteVolume),
+});
+
+const klineRows = () => [
+  [1_723_276_800_000, '100', '102', '99', '101', '10'],
+  [1_723_276_860_000, '101', '103', '100', '102', '12'],
+];
+
+const jsonResponse = (value: unknown) =>
+  new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } });

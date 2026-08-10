@@ -14,16 +14,17 @@ export interface PayoutService {
 
 export function createPayoutService({ translators, wallet }: PayoutServiceDependencies): PayoutService {
   const translatorsByDestination = new Map(translators.map((translator) => [translator.destination, translator]));
+  const preview = (instruction: PayoutInstruction) => {
+    validateInstruction(instruction);
+    const translator = translatorsByDestination.get(instruction.destination);
+    if (!translator) throw new Error(`Payout destination ${instruction.destination} is not supported.`);
+    return translator.translate(instruction);
+  };
   return {
-    preview(instruction) {
-      validateInstruction(instruction);
-      const translator = translatorsByDestination.get(instruction.destination);
-      if (!translator) throw new Error(`Payout destination ${instruction.destination} is not supported.`);
-      return translator.translate(instruction);
-    },
+    preview,
     async transfer(instruction) {
       if (!wallet) throw new Error('No wallet adapter is configured.');
-      return wallet.transfer(this.preview(instruction));
+      return wallet.transfer(preview(instruction));
     },
   };
 }

@@ -8,7 +8,7 @@ const configurationSchema = z
   .object({
     lossLimitPercent: z.number().min(0.5).max(50).optional(),
     autoUniverse: z.boolean().optional(),
-    watchlist: z.array(z.string().trim().regex(/^[A-Za-z0-9]{5,20}$/)).max(20).optional(),
+    watchlist: z.array(z.string().trim().regex(/^[A-Za-z0-9]{1,16}USDT$/i)).max(20).optional(),
     payoutDestination: z.enum(['binance', 'maya', 'gcash', 'card']).optional(),
     orderSize: z.number().min(10).max(100_000).optional(),
     momentumTriggerPercent: z.number().min(0.1).max(100).optional(),

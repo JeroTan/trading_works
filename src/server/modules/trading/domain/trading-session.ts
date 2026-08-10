@@ -1,4 +1,4 @@
-import type { MarketQuote } from '../ports/market-data';
+import type { MarketQuote } from './market';
 
 export type TradingStatus = 'paused' | 'running' | 'halted';
 export type ExecutionMode = 'paper' | 'testnet';

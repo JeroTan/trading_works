@@ -20,7 +20,7 @@ Ports exist only where behavior varies: production-like external adapter plus in
 
 ## Safety boundary
 
-MVP never submits mainnet orders. Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. AI can inspect read-only tools; it cannot start trading, change risk, select markets, or place orders.
+MVP never submits mainnet orders. Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. AI can inspect read-only tools; it cannot start trading, change risk, select markets, or place orders. Loss Limit changes session to `halted`, blocks entries, and liquidates Positions; failed exits remain on close-only retry.
 
 ## Companion timing
 

@@ -40,7 +40,7 @@ function createLocalAnswer(question: string, snapshot: TradingSnapshot) {
   let answer: string;
 
   if (/risk|loss|stop|safe/.test(normalized)) {
-    answer = `Current guardrails: ${config.lossLimitPercent}% Loss Limit halts the whole session, ${config.stopLossPercent}% Stop Loss exits one position, and ${config.takeProfitPercent}% Take Profit exits a winner. Order size is ${config.orderSize} USDT with at most ${config.maxOpenPositions} open positions.`;
+    answer = `Current guardrails: ${config.lossLimitPercent}% Loss Limit halts entries and closes all positions, ${config.stopLossPercent}% Stop Loss exits one position, and ${config.takeProfitPercent}% Take Profit exits a winner. Order size is ${config.orderSize} USDT with at most ${config.maxOpenPositions} open positions.`;
   } else if (/why|trade|buy|nothing/.test(normalized)) {
     const leader = [...snapshot.latestQuotes].sort((left, right) => right.momentumPercent - left.momentumPercent)[0];
     answer = snapshot.status !== 'running'

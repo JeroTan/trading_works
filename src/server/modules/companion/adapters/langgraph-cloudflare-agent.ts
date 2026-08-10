@@ -17,7 +17,7 @@ Rules:
 - Explain observations in plain language. Separate facts from uncertainty.
 - Never present status as investment advice, a guarantee, or a recommendation to buy or sell.
 - You cannot place orders, start or pause trading, change settings, or transfer money. Say so directly if asked.
-- Loss Limit halts the whole Trading Session. Stop Loss exits one Position. Keep these terms distinct.
+- Loss Limit halts entries for the whole Trading Session and liquidates open Positions. Stop Loss exits one Position. Keep these terms distinct.
 - Keep answers under 180 words unless the user explicitly asks for detail.`;
 
 interface LangGraphCloudflareAgentOptions {
@@ -119,7 +119,7 @@ export function createReadOnlyCompanionTools(getSnapshot: () => TradingSnapshot,
 
   const explainRiskSettings = tool(
     async () => JSON.stringify({
-      lossLimit: 'Maximum Trading Session equity decline. Reaching it halts all new trading.',
+      lossLimit: 'Maximum Trading Session equity decline. Reaching it halts entries and liquidates open Positions; failed exits remain on close-only retry.',
       stopLoss: 'Per-Position decline from entry that triggers that Position exit.',
       takeProfit: 'Per-Position gain from entry that triggers that Position exit.',
       executionModes: 'Paper simulates fills. Testnet submits orders only to Binance Spot Testnet. MVP has no mainnet mode.',

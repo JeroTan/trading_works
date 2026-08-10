@@ -22,8 +22,8 @@ Simple two-page automated crypto trading app for beginner use. Binance market da
 - Strategy scans Binance USDT spot markets every 60 seconds.
 - Momentum Trigger opens a bounded position when capacity and balance permit.
 - Stop Loss or Take Profit exits one Position.
-- Loss Limit halts whole Trading Session.
-- Auto Universe excludes fiat, stable, and leveraged token markets; Watchlist mode uses selected symbols.
+- Loss Limit halts entries and liquidates open Positions. Failed exits remain on close-only retry.
+- Auto Universe selects the 12 most-liquid eligible markets and excludes fiat, stable, and leveraged tokens; Watchlist mode uses selected USDT symbols.
 
 ## AI companion acceptance
 

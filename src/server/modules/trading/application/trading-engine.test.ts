@@ -45,7 +45,7 @@ describe('TradingEngine', () => {
     });
   });
 
-  it('halts the whole session when realized loss reaches the Loss Limit', async () => {
+  it('halts the whole session and liquidates positions when equity reaches the Loss Limit', async () => {
     const marketData = new SequenceMarketData([
       [quote('BTCUSDT', 100, 3.8)],
       [quote('BTCUSDT', 94, -6)],
@@ -60,7 +60,81 @@ describe('TradingEngine', () => {
       status: 'halted',
       cashBalance: 994,
       haltReason: 'Loss Limit reached (0.60%).',
+      positions: [],
     });
+  });
+
+  it('liquidates aggregate losses before individual Stop Loss thresholds', async () => {
+    const marketData = new SequenceMarketData([
+      [quote('BTCUSDT', 100, 4), quote('ETHUSDT', 100, 4), quote('SOLUSDT', 100, 4)],
+      [quote('BTCUSDT', 98, -2), quote('ETHUSDT', 98, -2), quote('SOLUSDT', 98, -2)],
+    ]);
+    const engine = createTradingEngine({ marketData, execution: new RecordingExecution(), now: fixedNow });
+    engine.configure({ lossLimitPercent: 0.5, stopLossPercent: 3 });
+
+    await engine.start();
+    await engine.runCycle();
+
+    expect(engine.snapshot()).toMatchObject({
+      status: 'halted',
+      cashBalance: 994,
+      realizedPnl: -6,
+      positions: [],
+    });
+  });
+
+  it('halts immediately and keeps retryable positions when a Loss Limit exit fails', async () => {
+    const marketData = new SequenceMarketData([
+      [quote('BTCUSDT', 100, 4)],
+      [quote('BTCUSDT', 94, -6)],
+    ]);
+    const engine = createTradingEngine({ marketData, execution: new FailingSellExecution(), now: fixedNow });
+    engine.configure({ lossLimitPercent: 0.5 });
+
+    await engine.start();
+    await engine.runCycle();
+
+    expect(engine.snapshot()).toMatchObject({ status: 'halted', positions: [{ symbol: 'BTCUSDT' }] });
+    expect(engine.snapshot().activity[0].message).toContain('Loss Limit exit failed');
+    await expect(engine.start()).rejects.toThrow('Loss Limit exits remain open');
+  });
+
+  it('preserves Loss Limit baseline when a paused session resumes', async () => {
+    const marketData = new SequenceMarketData([
+      [quote('BTCUSDT', 100, 4)],
+      [quote('BTCUSDT', 98, 0)],
+      [quote('BTCUSDT', 98, 0)],
+    ]);
+    const engine = createTradingEngine({ marketData, execution: new RecordingExecution(), now: fixedNow });
+    engine.configure({ lossLimitPercent: 5, stopLossPercent: 10 });
+
+    await engine.start();
+    await engine.runCycle();
+    engine.pause();
+    await engine.start();
+
+    expect(engine.snapshot()).toMatchObject({ startingEquity: 1_000, equity: 998, returnPercent: -0.2 });
+  });
+
+  it('does not place an order when paused during an in-flight market scan', async () => {
+    const marketData = new DeferredMarketData();
+    const engine = createTradingEngine({ marketData, execution: new RecordingExecution(), now: fixedNow });
+
+    const starting = engine.start();
+    await marketData.requested;
+    engine.pause();
+    marketData.resolve([quote('BTCUSDT', 100, 4)]);
+    await starting;
+
+    expect(engine.snapshot()).toMatchObject({ status: 'paused', positions: [] });
+  });
+
+  it('rejects non-USDT Watchlist markets at the domain boundary', () => {
+    const engine = createTradingEngine({ marketData: new StaticMarketData([]), execution: new RecordingExecution() });
+
+    expect(() => engine.configure({ autoUniverse: false, watchlist: ['ETHBTC'] })).toThrow(
+      'Watchlist supports Binance USDT spot symbols only.',
+    );
   });
 
   it('considers only Watchlist markets when Auto Universe is off', async () => {
@@ -156,6 +230,30 @@ class HeldPositionMarketData implements MarketDataPort {
   }
 }
 
+class DeferredMarketData implements MarketDataPort {
+  private signalRequested!: () => void;
+  private resolveQuotes!: (quotes: Awaited<ReturnType<MarketDataPort['scanMarkets']>>) => void;
+  readonly requested = new Promise<void>((resolve) => {
+    this.signalRequested = resolve;
+  });
+  private readonly quotes = new Promise<Awaited<ReturnType<MarketDataPort['scanMarkets']>>>((resolve) => {
+    this.resolveQuotes = resolve;
+  });
+
+  scanMarkets() {
+    this.signalRequested();
+    return this.quotes;
+  }
+
+  resolve(quotes: Awaited<ReturnType<MarketDataPort['scanMarkets']>>) {
+    this.resolveQuotes(quotes);
+  }
+
+  async getCandles() {
+    return [];
+  }
+}
+
 class RecordingExecution implements ExecutionPort {
   async placeOrder(request: OrderRequest) {
     const baseQuantity = request.side === 'buy' ? request.quoteAmount / request.referencePrice : request.baseQuantity;
@@ -167,5 +265,12 @@ class RecordingExecution implements ExecutionPort {
       price: request.referencePrice,
       filledAt: fixedNow().toISOString(),
     };
+  }
+}
+
+class FailingSellExecution extends RecordingExecution {
+  override placeOrder(request: OrderRequest) {
+    if (request.side === 'sell') return Promise.reject(new Error('Testnet unavailable.'));
+    return super.placeOrder(request);
   }
 }
