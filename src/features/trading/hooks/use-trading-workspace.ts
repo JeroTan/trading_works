@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { readAutomationPreference, writeAutomationPreference } from '../automation-preference';
 import { tradingApi } from '../api/trading-api';
 import type { Candle, CandleInterval, MarketQuote, TradingConfiguration, TradingSnapshot } from '../types';
 
@@ -52,9 +53,49 @@ export function useTradingWorkspace() {
   }, [interval, selectedSymbol]);
 
   useEffect(() => {
-    void loadSession();
+    let cancelled = false;
+    const initializeSession = async () => {
+      try {
+        setIsLoading(true);
+        const current = await tradingApi.session();
+        const preference = readAutomationPreference();
+        let restored = current;
+        let restorationFailed = false;
+
+        if (current.status === 'running') {
+          writeAutomationPreference(true);
+        } else if (
+          current.status === 'paused'
+          && current.executionMode !== 'mainnet-readonly'
+          && preference?.enabled
+        ) {
+          try {
+            restored = await tradingApi.control('start');
+            writeAutomationPreference(restored.status === 'running');
+          } catch (cause) {
+            restorationFailed = true;
+            writeAutomationPreference(false);
+            if (!cancelled) setError(messageOf(cause));
+          }
+        }
+
+        if (!cancelled) {
+          setSnapshot(restored);
+          if (!restorationFailed) setError(null);
+        }
+      } catch (cause) {
+        if (!cancelled) setError(messageOf(cause));
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    void initializeSession();
     const timer = window.setInterval(() => void loadSession(true), 5_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [loadSession]);
 
   useEffect(() => {
@@ -72,7 +113,9 @@ export function useTradingWorkspace() {
   const control = async (action: 'start' | 'pause') => {
     try {
       setPending(true);
-      setSnapshot(await tradingApi.control(action));
+      const next = await tradingApi.control(action);
+      setSnapshot(next);
+      writeAutomationPreference(next.status === 'running');
       await loadWatch();
       setError(null);
     } catch (cause) {
