@@ -3,10 +3,8 @@ import { LangGraphCloudflareAgent } from '@/server/modules/companion/adapters/la
 import type { CompanionRequest, ProactiveInsight } from '@/server/modules/companion/domain/companion';
 import { NodeScheduler } from '@/server/modules/trading/adapters/node-scheduler';
 
+import { readRuntimeEnvironment } from './runtime-environment';
 import { getTradingRuntime } from './trading-runtime';
-
-const DEFAULT_MODEL = '@cf/openai/gpt-oss-120b';
-const DEFAULT_REVIEW_INTERVAL_MS = 5 * 60_000;
 
 export interface CompanionStatus {
   configured: boolean;
@@ -25,10 +23,9 @@ class CompanionRuntime {
 
   constructor() {
     const trading = getTradingRuntime();
-    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? '';
-    const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim() ?? '';
-    this.model = process.env.CLOUDFLARE_AI_MODEL?.trim() || DEFAULT_MODEL;
-    this.reviewIntervalMs = parseReviewInterval(process.env.AI_REVIEW_INTERVAL_MS);
+    const { accountId, apiToken, model, reviewIntervalMs } = readRuntimeEnvironment().companion;
+    this.model = model;
+    this.reviewIntervalMs = reviewIntervalMs;
     const agent = accountId && apiToken
       ? new LangGraphCloudflareAgent({
           accountId,
@@ -74,10 +71,4 @@ const companionGlobal = globalThis as typeof globalThis & { __tradingWorksCompan
 export function getCompanionRuntime() {
   companionGlobal.__tradingWorksCompanion ??= new CompanionRuntime();
   return companionGlobal.__tradingWorksCompanion;
-}
-
-function parseReviewInterval(value?: string) {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return DEFAULT_REVIEW_INTERVAL_MS;
-  return Math.min(60 * 60_000, Math.max(60_000, Math.trunc(parsed)));
 }

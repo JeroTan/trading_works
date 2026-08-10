@@ -5,6 +5,8 @@ import { PaperExecutionAdapter } from '@/server/modules/trading/adapters/paper-e
 import { createTradingEngine, type TradingEngine } from '@/server/modules/trading/application/trading-engine';
 import type { MarketDataPort } from '@/server/modules/trading/ports/market-data';
 
+import { readRuntimeEnvironment } from './runtime-environment';
+
 export interface TradingRuntime {
   engine: TradingEngine;
   marketData: MarketDataPort;
@@ -21,18 +23,18 @@ export function getTradingRuntime() {
 
 function createTradingRuntime(): TradingRuntime {
   const marketData = new BinanceMarketDataAdapter();
-  const configuredMode = process.env.BINANCE_EXECUTION_MODE === 'testnet' ? 'testnet' : 'paper';
+  const { executionMode, apiKey, apiSecret } = readRuntimeEnvironment().trading;
   const execution =
-    configuredMode === 'testnet'
+    executionMode === 'testnet'
       ? new BinanceTestnetExecutionAdapter({
-          apiKey: process.env.BINANCE_API_KEY ?? '',
-          apiSecret: process.env.BINANCE_API_SECRET ?? '',
+          apiKey,
+          apiSecret,
         })
       : new PaperExecutionAdapter();
   const engine = createTradingEngine({
     marketData,
     execution,
-    executionMode: configuredMode,
+    executionMode,
     scheduler: new NodeScheduler(),
     cycleIntervalMs: 60_000,
   });

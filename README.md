@@ -65,6 +65,8 @@ npm run check
 npm run build
 ```
 
+`npm test` includes an isolated Astro `.env` boundary check with fake credentials. `npm start` loads local `.env` when present and still accepts host-provided environment variables.
+
 ## Architecture
 
 Client features use Bulletproof React grouping under `src/features`. Server modules use domain → application → port → adapter boundaries under `src/server/modules`.

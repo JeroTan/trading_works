@@ -7,8 +7,8 @@
     "dev": "astro dev",
     "build": "astro check && astro build",
     "check": "astro check",
-    "start": "node ./dist/server/entry.mjs",
-    "test": "vitest run",
+    "start": "node --env-file-if-exists=.env ./dist/server/entry.mjs",
+    "test": "vitest run && node ./scripts/verify-env-loading.mjs",
     "test:watch": "vitest",
     "postinstall": "astro sync"
   },
