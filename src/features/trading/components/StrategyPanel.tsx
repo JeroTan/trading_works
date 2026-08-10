@@ -34,7 +34,7 @@ export function StrategyPanel({ configuration, pending, onUpdate }: StrategyPane
         <label className="flex min-h-11 items-center gap-3 rounded-xl border border-line bg-app-bg px-3">
           <span className="text-right">
             <span className="block text-xs font-semibold">Auto-pick coins</span>
-            <span className="block text-[0.68rem] text-ink-faint">12 liquid markets</span>
+            <span className="block text-[0.68rem] text-ink-faint">All eligible markets</span>
           </span>
           <input
             type="checkbox"
@@ -107,6 +107,19 @@ export function StrategyPanel({ configuration, pending, onUpdate }: StrategyPane
           <NumberField label="Order size" value={configuration.orderSize} suffix="USDT" min={10} max={100000} step={10} disabled={pending} onCommit={(value) => onUpdate({ orderSize: value })} />
           <NumberField label="Stop Loss" value={configuration.stopLossPercent} suffix="%" min={0.1} max={50} step={0.1} disabled={pending} onCommit={(value) => onUpdate({ stopLossPercent: value })} />
           <NumberField label="Take Profit" value={configuration.takeProfitPercent} suffix="%" min={0.1} max={200} step={0.1} disabled={pending} onCommit={(value) => onUpdate({ takeProfitPercent: value })} />
+          <NumberField label="Checks per window" value={configuration.recheckInterval} suffix="times" min={1} max={60} step={1} disabled={pending} onCommit={(value) => onUpdate({ recheckInterval: value })} />
+          <NumberField label="Trailing distance" value={configuration.trailingStopPercent} suffix="%" min={0.1} max={50} step={0.1} disabled={pending || !configuration.trailingStopEnabled} onCommit={(value) => onUpdate({ trailingStopPercent: value })} />
+          <NumberField label="Trailing step" value={configuration.trailingTakeProfitStepPercent} suffix="%" min={0.1} max={50} step={0.1} disabled={pending || !configuration.trailingStopEnabled} onCommit={(value) => onUpdate({ trailingTakeProfitStepPercent: value })} />
+          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-line bg-app-bg px-3 text-xs font-semibold text-ink-muted">
+            Trail profitable trades
+            <input
+              type="checkbox"
+              checked={configuration.trailingStopEnabled}
+              onChange={(event) => void onUpdate({ trailingStopEnabled: event.target.checked })}
+              disabled={pending}
+              className="size-4 accent-brand"
+            />
+          </label>
         </div>
       </details>
     </section>

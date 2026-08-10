@@ -17,10 +17,12 @@ describe('MarketWatchlist', () => {
           quote('ETHUSDT', 3_200, -1.25),
         ]}
         selectedSymbol="BTCUSDT"
+        lookbackMinutes={2}
         onSelect={onSelect}
       />,
     );
 
+    expect(screen.getByText('2 min directed range')).toBeTruthy();
     expect(screen.getByRole('button', { name: /BTC \/ USDT/i }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('+2.50%')).toBeTruthy();
     expect(screen.getByText('-1.25%')).toBeTruthy();
@@ -30,7 +32,7 @@ describe('MarketWatchlist', () => {
   });
 
   it('keeps a clear loading state before Binance observations arrive', () => {
-    render(<MarketWatchlist quotes={[]} selectedSymbol="BTCUSDT" onSelect={vi.fn()} />);
+    render(<MarketWatchlist quotes={[]} selectedSymbol="BTCUSDT" lookbackMinutes={5} onSelect={vi.fn()} />);
 
     expect(screen.getByText(/Loading public Binance markets/i)).toBeTruthy();
   });

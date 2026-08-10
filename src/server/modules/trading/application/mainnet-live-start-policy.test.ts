@@ -46,6 +46,18 @@ describe('assessMainnetLiveStart', () => {
       reason: 'Fresh live runtime found 2 non-USDT Spot assets. Use a dedicated empty Spot wallet or reconcile holdings first.',
     });
   });
+
+  it('blocks restart when durable Positions do not match Spot holdings', () => {
+    expect(assessMainnetLiveStart({
+      account: connectedAccount({ nonUsdtSpotAssetCount: 2 }),
+      orderSize: 10,
+      freshProcess: false,
+      trackedPositionCount: 1,
+    })).toEqual({
+      ok: false,
+      reason: 'Durable Position count (1) does not match Binance Spot holdings (2). Reconcile holdings before new entries.',
+    });
+  });
 });
 
 function connectedAccount(overrides: Partial<Extract<AccountObservationState, { status: 'connected' }>> = {}) {

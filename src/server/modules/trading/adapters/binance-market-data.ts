@@ -58,60 +58,100 @@ interface MiniTicker {
   quoteVolume: string;
 }
 
+interface ExchangeInfoResponse {
+  symbols?: ExchangeSymbol[];
+}
+
+interface ExchangeSymbol {
+  symbol: string;
+  status: string;
+  baseAsset: string;
+  quoteAsset: string;
+  isSpotTradingAllowed?: boolean;
+  orderTypes?: string[];
+}
+
 type BinanceKline = [number, string, string, string, string, string, ...unknown[]];
 
 export class BinanceMarketDataAdapter implements MarketDataPort {
   private readonly fetcher: typeof fetch;
   private readonly baseUrl: string;
-  private readonly maxAutoMarkets: number;
+  private readonly maxAutoMarkets: number | null;
   private readonly now: () => Date;
+  private readonly priceHistory: PriceSnapshot[] = [];
+  private marketCatalog: { expiresAtMs: number; symbols: Set<string> } | null = null;
 
   constructor(options: BinanceMarketDataOptions = {}) {
     this.fetcher = options.fetch ?? fetch;
     this.baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
-    this.maxAutoMarkets = options.maxAutoMarkets ?? 12;
+    this.maxAutoMarkets = options.maxAutoMarkets ?? null;
     this.now = options.now ?? (() => new Date());
   }
 
   async scanMarkets(request: MarketScanRequest): Promise<MarketQuote[]> {
     const tickers = await this.getMiniTickers();
+    const eligibleSymbols = await this.getEligibleSymbols();
     const tickerBySymbol = new Map(tickers.map((ticker) => [ticker.symbol, ticker]));
+    const observedAt = this.now();
+    this.capturePrices(tickers, observedAt.getTime());
     const heldSymbols = normalizeSymbols(request.includeSymbols ?? []);
-    const universeSymbols =
-      request.universe === 'auto'
-        ? tickers
-            .filter((ticker) => isEligibleUsdtMarket(ticker.symbol))
-            .sort((left, right) => Number(right.quoteVolume) - Number(left.quoteVolume))
-            .slice(0, this.maxAutoMarkets)
-            .map((ticker) => ticker.symbol)
-        : normalizeSymbols(request.universe);
+    const autoSymbols = tickers
+      .filter((ticker) => eligibleSymbols.has(ticker.symbol))
+      .sort((left, right) => Number(right.quoteVolume) - Number(left.quoteVolume))
+      .map((ticker) => ticker.symbol);
+    const universeSymbols = request.universe === 'auto'
+      ? this.maxAutoMarkets === null ? autoSymbols : autoSymbols.slice(0, this.maxAutoMarkets)
+      : normalizeSymbols(request.universe).filter((symbol) => eligibleSymbols.has(symbol) || heldSymbols.includes(symbol));
     const symbols = normalizeSymbols([...heldSymbols, ...universeSymbols]);
-
-    const results = await Promise.allSettled(
-      symbols.map(async (symbol): Promise<MarketQuote> => {
-        const candles = await this.getCandles(symbol, '1m', Math.max(2, request.lookbackMinutes + 1));
-        if (candles.length < 2) throw new Error(`Not enough candle data for ${symbol}.`);
-        const first = candles[0];
-        const last = candles.at(-1)!;
-        const ticker = tickerBySymbol.get(symbol);
-        return {
-          symbol,
-          price: last.close,
-          momentumPercent: percentChange(first.open, last.close),
-          change24hPercent: ticker ? percentChange(Number(ticker.openPrice), Number(ticker.lastPrice)) : 0,
-          quoteVolume: Number(ticker?.quoteVolume ?? 0),
-          observedAt: this.now().toISOString(),
-        };
-      }),
-    );
-
-    const quotes = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+    const quotes = symbols.flatMap((symbol): MarketQuote[] => {
+      const ticker = tickerBySymbol.get(symbol);
+      const price = Number(ticker?.lastPrice);
+      if (!ticker || !(price > 0)) return [];
+      return [{
+        symbol,
+        price,
+        momentumPercent: this.windowMomentum(symbol, request.lookbackMinutes, observedAt.getTime()),
+        change24hPercent: percentChange(Number(ticker.openPrice), price),
+        quoteVolume: Number(ticker.quoteVolume) || 0,
+        observedAt: observedAt.toISOString(),
+      }];
+    });
     const returnedSymbols = new Set(quotes.map((quote) => quote.symbol));
     const missingHeldSymbols = heldSymbols.filter((symbol) => !returnedSymbols.has(symbol));
     if (missingHeldSymbols.length) {
       throw new Error(`Held-position market data unavailable: ${missingHeldSymbols.join(', ')}.`);
     }
     return quotes;
+  }
+
+  private capturePrices(tickers: MiniTicker[], observedAtMs: number) {
+    const prices = new Map<string, number>();
+    for (const ticker of tickers) {
+      const price = Number(ticker.lastPrice);
+      if (price > 0) prices.set(ticker.symbol, price);
+    }
+    this.priceHistory.push({ observedAtMs, prices });
+    const cutoff = observedAtMs - 60 * 60_000;
+    while (this.priceHistory[0] && this.priceHistory[0].observedAtMs < cutoff) this.priceHistory.shift();
+  }
+
+  private windowMomentum(symbol: string, lookbackMinutes: number, observedAtMs: number) {
+    const cutoff = observedAtMs - lookbackMinutes * 60_000;
+    const points = this.priceHistory.flatMap((snapshot) => {
+      const price = snapshot.prices.get(symbol);
+      return snapshot.observedAtMs >= cutoff && price !== undefined
+        ? [{ price, observedAtMs: snapshot.observedAtMs }]
+        : [];
+    });
+    if (points.length < 2) return 0;
+    let minimum = points[0];
+    let maximum = points[0];
+    for (const point of points.slice(1)) {
+      if (point.price < minimum.price) minimum = point;
+      if (point.price > maximum.price) maximum = point;
+    }
+    const direction = minimum.observedAtMs > maximum.observedAtMs ? -1 : 1;
+    return roundPercent(direction * ((maximum.price - minimum.price) / minimum.price) * 100);
   }
 
   async getCandles(symbol: string, interval: CandleInterval, limit: number): Promise<Candle[]> {
@@ -135,6 +175,17 @@ export class BinanceMarketDataAdapter implements MarketDataPort {
     return this.request<MiniTicker[]>('/api/v3/ticker/24hr?type=MINI');
   }
 
+  private async getEligibleSymbols() {
+    const nowMs = this.now().getTime();
+    if (this.marketCatalog && this.marketCatalog.expiresAtMs > nowMs) return this.marketCatalog.symbols;
+    const exchange = await this.request<ExchangeInfoResponse>(
+      '/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false',
+    );
+    const symbols = new Set((exchange.symbols ?? []).filter(isEligibleSpotMarket).map((market) => market.symbol));
+    this.marketCatalog = { expiresAtMs: nowMs + 15 * 60_000, symbols };
+    return symbols;
+  }
+
   private async request<T>(path: string): Promise<T> {
     const response = await this.fetcher(`${this.baseUrl}${path}`, {
       headers: { Accept: 'application/json' },
@@ -149,7 +200,7 @@ export class BinanceMarketDataAdapter implements MarketDataPort {
 }
 
 function normalizeSymbols(symbols: string[]) {
-  return [...new Set(symbols.map(normalizeSymbol))].slice(0, 20);
+  return [...new Set(symbols.map(normalizeSymbol))];
 }
 
 function normalizeSymbol(symbol: string) {
@@ -158,16 +209,25 @@ function normalizeSymbol(symbol: string) {
   return normalized;
 }
 
-function isEligibleUsdtMarket(symbol: string) {
-  if (!symbol.endsWith('USDT')) return false;
-  const baseAsset = symbol.slice(0, -4);
-  if (EXCLUDED_BASE_ASSETS.has(baseAsset)) return false;
+function isEligibleSpotMarket(market: ExchangeSymbol) {
+  if (market.status !== 'TRADING' || market.quoteAsset !== 'USDT') return false;
+  if (!/^[A-Z0-9]{1,16}USDT$/.test(market.symbol)) return false;
+  if (market.isSpotTradingAllowed === false) return false;
+  if (market.orderTypes && !market.orderTypes.includes('MARKET')) return false;
+  if (EXCLUDED_BASE_ASSETS.has(market.baseAsset)) return false;
   return !LEVERAGED_SUFFIXES.some(
-    (suffix) => baseAsset.endsWith(suffix) && baseAsset.length - suffix.length >= 3,
+    (suffix) => market.baseAsset.endsWith(suffix) && market.baseAsset.length - suffix.length >= 3,
   );
 }
 
 function percentChange(start: number, end: number) {
   if (!Number.isFinite(start) || start === 0 || !Number.isFinite(end)) return 0;
-  return Math.round(((end - start) / start) * 10_000) / 100;
+  return roundPercent(((end - start) / start) * 100);
 }
+
+interface PriceSnapshot {
+  observedAtMs: number;
+  prices: Map<string, number>;
+}
+
+const roundPercent = (value: number) => Math.round(value * 100) / 100;

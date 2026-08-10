@@ -61,7 +61,12 @@ export function TradingWorkspace() {
       )}
 
       <div className="grid min-w-0 gap-3 xl:grid-cols-[13.5rem_minmax(0,1fr)_18.5rem]">
-        <MarketWatchlist quotes={workspace.quotes} selectedSymbol={workspace.selectedSymbol} onSelect={workspace.setSelectedSymbol} />
+        <MarketWatchlist
+          quotes={workspace.quotes}
+          selectedSymbol={workspace.selectedSymbol}
+          lookbackMinutes={snapshot.configuration.lookbackMinutes}
+          onSelect={workspace.setSelectedSymbol}
+        />
         <div className="min-w-0 space-y-3">
           <PriceChart symbol={workspace.selectedSymbol} interval={workspace.interval} candles={workspace.candles} quote={currentQuote} onInterval={workspace.setChartInterval} />
           <StrategyPanel configuration={snapshot.configuration} pending={workspace.pending} onUpdate={workspace.configure} />

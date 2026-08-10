@@ -1,6 +1,6 @@
 import type { Position, TradingConfiguration } from './trading-session';
 
-export type PositionExitReason = 'take profit' | 'stop loss';
+export type PositionExitReason = 'take profit' | 'stop loss' | 'trailing stop';
 
 export function calculateLossLimitDrawdownPercent(startingEquity: number, currentEquity: number) {
   return startingEquity === 0 ? 0 : ((startingEquity - currentEquity) / startingEquity) * 100;
@@ -12,12 +12,39 @@ export function hasReachedLossLimit(drawdownPercent: number, lossLimitPercent: n
 
 export function getPositionExitReason(
   position: Position,
-  configuration: Pick<TradingConfiguration, 'stopLossPercent' | 'takeProfitPercent'>,
+  configuration: Pick<TradingConfiguration, 'trailingStopEnabled'>,
 ): PositionExitReason | null {
-  if (position.unrealizedPnlPercent >= configuration.takeProfitPercent) return 'take profit';
-  if (position.unrealizedPnlPercent <= -configuration.stopLossPercent) return 'stop loss';
+  if (position.unrealizedPnlPercent <= position.stopLossThresholdPercent) {
+    return position.trailingStopArmed ? 'trailing stop' : 'stop loss';
+  }
+  if (!configuration.trailingStopEnabled && position.unrealizedPnlPercent >= position.takeProfitThresholdPercent) {
+    return 'take profit';
+  }
   return null;
 }
+
+export function advanceTrailingStop(
+  position: Position,
+  configuration: Pick<
+    TradingConfiguration,
+    'trailingStopEnabled' | 'trailingStopPercent' | 'trailingTakeProfitStepPercent'
+  >,
+) {
+  if (!configuration.trailingStopEnabled || position.unrealizedPnlPercent < position.takeProfitThresholdPercent) {
+    return position;
+  }
+  const takeProfitThresholdPercent = roundPercent(
+    position.unrealizedPnlPercent + configuration.trailingTakeProfitStepPercent,
+  );
+  return {
+    ...position,
+    takeProfitThresholdPercent,
+    stopLossThresholdPercent: roundPercent(takeProfitThresholdPercent - configuration.trailingStopPercent),
+    trailingStopArmed: true,
+  };
+}
+
+const roundPercent = (value: number) => Math.round(value * 100) / 100;
 
 export function validateTradingConfiguration(configuration: TradingConfiguration): TradingConfiguration {
   const ranges: Array<[keyof TradingConfiguration, number, number]> = [
@@ -25,8 +52,11 @@ export function validateTradingConfiguration(configuration: TradingConfiguration
     ['orderSize', 10, 100_000],
     ['momentumTriggerPercent', 0.1, 100],
     ['lookbackMinutes', 1, 60],
+    ['recheckInterval', 1, 60],
     ['stopLossPercent', 0.1, 50],
     ['takeProfitPercent', 0.1, 200],
+    ['trailingStopPercent', 0.1, 50],
+    ['trailingTakeProfitStepPercent', 0.1, 50],
     ['maxOpenPositions', 1, 10],
   ];
   for (const [key, minimum, maximum] of ranges) {
@@ -34,7 +64,7 @@ export function validateTradingConfiguration(configuration: TradingConfiguration
     if (typeof value !== 'number' || !Number.isFinite(value) || value < minimum || value > maximum) {
       throw new Error(`${key} must be between ${minimum} and ${maximum}.`);
     }
-    if ((key === 'lookbackMinutes' || key === 'maxOpenPositions') && !Number.isInteger(value)) {
+    if ((key === 'lookbackMinutes' || key === 'recheckInterval' || key === 'maxOpenPositions') && !Number.isInteger(value)) {
       throw new Error(`${key} must be a whole number.`);
     }
   }

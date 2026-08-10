@@ -5,6 +5,7 @@ import { BinanceTestnetExecutionAdapter } from '@/server/modules/trading/adapter
 import { MainnetReadOnlyExecutionAdapter } from '@/server/modules/trading/adapters/mainnet-readonly-execution';
 import { NodeScheduler } from '@/server/modules/trading/adapters/node-scheduler';
 import { PaperExecutionAdapter } from '@/server/modules/trading/adapters/paper-execution';
+import { SqliteTradingRepository } from '@/server/modules/trading/adapters/sqlite-trading-repository';
 import { createAccountObservationService, type AccountObservationService } from '@/server/modules/trading/application/account-observation-service';
 import { createTradingEngine, type TradingEngine } from '@/server/modules/trading/application/trading-engine';
 import type { MarketDataPort } from '@/server/modules/trading/ports/market-data';
@@ -29,11 +30,14 @@ export function getTradingRuntime() {
 function createTradingRuntime(): TradingRuntime {
   const marketData = new BinanceMarketDataAdapter();
   const { executionMode, apiKey, apiSecret, liveMaxOrderUsdt } = readRuntimeEnvironment().trading;
+  const repository = new SqliteTradingRepository();
   const execution =
     executionMode === 'testnet'
       ? new BinanceTestnetExecutionAdapter({
           apiKey,
           apiSecret,
+          intentRepository: repository,
+          intentScope: executionMode,
         })
       : executionMode === 'mainnet-readonly'
         ? new MainnetReadOnlyExecutionAdapter()
@@ -42,6 +46,8 @@ function createTradingRuntime(): TradingRuntime {
               apiKey,
               apiSecret,
               maxBuyQuoteAmount: liveMaxOrderUsdt,
+              intentRepository: repository,
+              intentScope: executionMode,
             })
           : new PaperExecutionAdapter();
   const accountObservation = executionMode === 'mainnet-readonly' || executionMode === 'mainnet-live'
@@ -58,7 +64,7 @@ function createTradingRuntime(): TradingRuntime {
       ? { orderSize: liveMaxOrderUsdt, maxOpenPositions: 1, lossLimitPercent: 5 }
       : undefined,
     scheduler: new NodeScheduler(),
-    cycleIntervalMs: 60_000,
+    stateRepository: repository,
   });
   return { engine, marketData, accountObservation };
 }

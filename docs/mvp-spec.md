@@ -13,17 +13,19 @@ Simple two-page automated crypto trading app for beginner use. Binance market da
 - Center bottom shows strategy settings. Auto Universe disables manual Watchlist selection; manual mode trades selected symbols only.
 - Payout Destination supports Binance, Maya, GCash, or card selection without real transfer.
 - Right rail shows read-only AI brief and explicit guardrails.
-- Trading Session runs in Node after browser tab closes and stops after Node process exits.
+- Trading Session runs in Node after browser tab closes; durable state restores paused after Node restart.
 
 ## Trading behavior acceptance
 
 - Paper execution is default and needs no credentials.
-- Spot Testnet is optional. Mainnet execution does not exist.
-- Strategy scans Binance USDT spot markets every 60 seconds.
-- Momentum Trigger opens a bounded position when capacity and balance permit.
-- Stop Loss or Take Profit exits one Position.
+- Spot Testnet is optional. Guarded mainnet live execution requires explicit Start, account safeguards, and server risk ceilings.
+- Strategy samples eligible Binance USDT Spot markets on configured checks-per-window cadence.
+- Directed rolling min/max movement crossing Momentum Trigger opens strongest bounded candidates when capacity and balance permit.
+- Stop Loss, fixed Take Profit, or step-ratcheted Trailing Exit closes one Position.
 - Loss Limit halts entries and liquidates open Positions. Failed exits remain on close-only retry.
-- Auto Universe selects the 12 most-liquid eligible markets and excludes fiat, stable, and leveraged tokens; Watchlist mode uses selected USDT symbols.
+- Pausing blocks new entries while Exit Supervisor continues protecting open Positions.
+- Auto Universe scans all Binance-eligible USDT Spot markets after stablecoin and leveraged-token exclusions; Watchlist mode uses selected eligible symbols.
+- Local SQLite persists session state, cooldowns, trailing thresholds, and Order Intents; boot recovery never assumes an ambiguous Order failed.
 
 ## AI companion acceptance
 
@@ -40,4 +42,4 @@ Simple two-page automated crypto trading app for beginner use. Binance market da
 - Server follows domain-driven modules with application services, ports, and adapters.
 - Payout path remains `application logic -> provider translator -> wallet port -> wallet adapter`.
 - External AI failure cannot stop or alter trading cycle.
-- State remains process-local for MVP; persistence, authentication, multi-user isolation, real payouts, more exchanges, and deployment remain future work.
+- State remains single-operator and local; authentication, multi-user isolation, real payouts, more exchanges, and deployment remain future work.

@@ -4,14 +4,15 @@ Beginner-facing crypto automation MVP. Astro serves two pages; React islands own
 
 ## MVP
 
-- `/` — Trading workspace with one Start/Pause control, Loss Limit, live Binance chart, 12-market liquid Auto Universe or manual Watchlist, strategy settings, positions, activity, display currency, and payout destination preview.
+- `/` — Trading workspace with one Start/Pause control, Loss Limit, live Binance chart, all-eligible Auto Universe or manual Watchlist, strategy settings, positions, activity, display currency, and payout destination preview.
 - `/companion` — LangGraph AI companion with read-only session, market, and risk tools.
 - Paper execution by default. Binance Spot Testnet, mainnet read-only observation, and guarded mainnet live Spot execution available.
 - Payout translators for Binance, Maya, GCash, and card. Transfers disabled in app runtime.
-- Process-local state. Restarting Node resets session.
+- Local SQLite persists Trading Session, Positions, trailing thresholds, cooldowns, and uncertain Binance Order Intents across Node restarts.
 - Loss Limit halts entries and liquidates Positions. Failed exits remain in close-only retry until flat.
+- Pause blocks new entries while Exit Supervisor keeps Stop Loss, Take Profit, Trailing Exit, Loss Limit, and Order reconciliation active for managed Positions.
 
-Strategy follows reference bot's core idea: scan liquid USDT markets for short-window volatility, open bounded positions after momentum trigger, and exit at Stop Loss or Take Profit. Defaults remain editable and paper-safe.
+Strategy ports audited reference behavior: sample rolling all-market prices, calculate time-directed minimum/maximum movement, apply per-symbol cooldown, open strongest bounded candidates, and use fixed or step-ratcheted exits. Auto Universe scans every Binance-eligible USDT Spot market while UI keeps a compact 12-market view. Defaults remain editable and mainnet server ceilings remain stricter than upstream configuration.
 
 Automation opens paused when no browser preference exists. Successful Start/Pause actions persist in local storage for 24 hours. A recent running preference resumes automation after reload; an expired preference leaves a paused runtime stopped. Expiry never interrupts a runtime already trading, and a Loss Limit halt never auto-restarts.
 
@@ -78,7 +79,9 @@ BINANCE_API_SECRET=
 BINANCE_LIVE_MAX_ORDER_USDT=10
 ```
 
-Mainnet live starts paused. Clicking **Start live trading** requires confirmation, validates API safeguards, synchronizes free Spot USDT, and enables capped real MARKET Orders. Server ceilings allow one concurrent Position and at most 5% Loss Limit; `BINANCE_LIVE_MAX_ORDER_USDT` controls per-buy cap. Use a dedicated Spot wallet with no existing crypto holdings. A fresh runtime blocks Start when it finds non-USDT Spot assets because process-local MVP cannot reconstruct those Positions safely.
+Mainnet live starts paused. Clicking **Start live trading** requires confirmation, validates API safeguards, synchronizes free Spot USDT, and enables capped real MARKET Orders. Server ceilings allow one concurrent Position and at most 5% Loss Limit; `BINANCE_LIVE_MAX_ORDER_USDT` controls per-buy cap. Use a dedicated Spot wallet. Restored Positions and Order Intents reconcile from local SQLite; Start blocks when Binance holdings disagree with durable managed state.
+
+Order Intent is written before Binance POST. Stable client Order ID supports reconciliation after timeout, 5xx, or process restart. Confirmed fill is saved into Trading Session state before intent acknowledgement, preventing duplicate retry after crash.
 
 ## Verify
 
@@ -99,6 +102,7 @@ Trading UI -> HTTP API -> Trading application -> domain
                                       |-> Binance market data
                                       |-> Binance mainnet Account Observation
                                       |-> paper / Spot Testnet / guarded mainnet execution
+                                      `-> SQLite Trading State + Order Intent repositories
 
 Companion UI -> HTTP API -> Companion application -> LangGraph
                                                 `-> Cloudflare Workers AI
@@ -112,6 +116,7 @@ Canonical language starts in `CONTEXT-MAP.md`; domain ownership and invariants l
 ## Data and implementation references
 
 - [Binance volatility bot reference](https://github.com/CyberPunkMetalHead/Binance-volatility-trading-bot)
+- [Audited upstream code and Setup Guide report](./docs/research/upstream-binance-volatility-bot.md)
 - [Binance Spot market-data endpoints](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)
 - [Binance Spot Testnet](https://developers.binance.com/docs/binance-spot-api-docs/faqs/testnet)
 - [Binance Spot trade endpoints](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/trading-endpoints)

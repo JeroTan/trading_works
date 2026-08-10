@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createTradingEngine } from './trading-engine';
 import type { ExecutionPort, OrderRequest } from '../ports/execution';
 import type { MarketDataPort, MarketQuote, MarketScanRequest } from '../ports/market-data';
+import type { PersistedTradingState, TradingStateRepository } from '../ports/trading-state-repository';
 
 describe('TradingEngine', () => {
   it('cannot start Orders in mainnet read-only mode', async () => {
@@ -82,6 +83,7 @@ describe('TradingEngine', () => {
       [quote('SOLUSDT', 106, 0.2)],
     ]);
     const engine = createTradingEngine({ marketData, execution: new RecordingExecution(), now: fixedNow });
+    engine.configure({ trailingStopEnabled: false });
 
     await engine.start();
     await engine.runCycle();
@@ -91,6 +93,27 @@ describe('TradingEngine', () => {
       realizedPnl: 6,
       positions: [],
     });
+  });
+
+  it('arms a trailing stop at Take Profit and exits only after momentum pulls back', async () => {
+    const marketData = new SequenceMarketData([
+      [quote('SOLUSDT', 100, 3.4)],
+      [quote('SOLUSDT', 106, 0.2)],
+      [quote('SOLUSDT', 105.6, 0.1)],
+    ]);
+    const engine = createTradingEngine({ marketData, execution: new RecordingExecution(), now: fixedNow });
+
+    await engine.start();
+    await engine.runCycle();
+    expect(engine.snapshot().positions[0]).toMatchObject({
+      trailingStopArmed: true,
+      stopLossThresholdPercent: 5.7,
+      takeProfitThresholdPercent: 6.1,
+    });
+
+    await engine.runCycle();
+    expect(engine.snapshot()).toMatchObject({ cashBalance: 1_005.6, positions: [] });
+    expect(engine.snapshot().activity.some((activity) => activity.message.includes('trailing stop'))).toBe(true);
   });
 
   it('halts the whole session and liquidates positions when equity reaches the Loss Limit', async () => {
@@ -232,6 +255,95 @@ describe('TradingEngine', () => {
     const [, pausedSnapshot] = await Promise.all([starting, pausing]);
 
     expect(pausedSnapshot).toMatchObject({ status: 'paused', positions: [{ symbol: 'BTCUSDT' }] });
+  });
+
+  it('keeps protecting open positions while new entries are paused', async () => {
+    const execution = new RecordingExecution();
+    const engine = createTradingEngine({
+      marketData: new SequenceMarketData([
+        [quote('BTCUSDT', 100, 4)],
+        [quote('BTCUSDT', 97, -3)],
+      ]),
+      execution,
+      now: fixedNow,
+    });
+
+    await engine.start();
+    await engine.pause();
+    await engine.runCycle();
+
+    expect(execution.requests.map((request) => request.side)).toEqual(['buy', 'sell']);
+    expect(engine.snapshot()).toMatchObject({ status: 'paused', cashBalance: 997, positions: [] });
+  });
+
+  it('restores durable positions paused and schedules their exit supervisor after restart', async () => {
+    const repository = new InMemoryTradingStateRepository();
+    const first = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 100, 4)]),
+      execution: new RecordingExecution(),
+      stateRepository: repository,
+      now: fixedNow,
+    });
+    await first.start();
+
+    const scheduler = new RecordingScheduler();
+    const restored = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 100, 0)]),
+      execution: new RecordingExecution(),
+      stateRepository: repository,
+      scheduler,
+      now: fixedNow,
+    });
+
+    expect(restored.snapshot()).toMatchObject({ status: 'paused', cashBalance: 900, positions: [{ symbol: 'BTCUSDT' }] });
+    expect(scheduler.intervals).toEqual([30_000]);
+
+    restored.configure({ recheckInterval: 20 });
+    expect(scheduler.intervals).toEqual([30_000, 15_000]);
+  });
+
+  it('reconciles a durable Order Intent on boot even when no Position was persisted', async () => {
+    const repository = new InMemoryTradingStateRepository();
+    createTradingEngine({
+      marketData: new StaticMarketData([]),
+      execution: new RecordingExecution(),
+      stateRepository: repository,
+      now: fixedNow,
+    });
+    const scheduler = new RecordingScheduler();
+    const execution = new BootPendingBuyExecution();
+    const restored = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 100, 0)]),
+      execution,
+      stateRepository: repository,
+      scheduler,
+      now: fixedNow,
+    });
+
+    expect(scheduler.oneShots).toHaveLength(1);
+    await scheduler.oneShots[0]!();
+
+    expect(restored.snapshot()).toMatchObject({
+      status: 'paused',
+      cashBalance: 900,
+      positions: [{ symbol: 'BTCUSDT' }],
+    });
+    expect(execution.pending).toBe(false);
+  });
+
+  it('persists a fill before acknowledging its durable Order Intent', async () => {
+    const repository = new InMemoryTradingStateRepository();
+    const execution = new PersistenceAwareExecution(repository);
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 100, 4)]),
+      execution,
+      stateRepository: repository,
+      now: fixedNow,
+    });
+
+    await engine.start();
+
+    expect(execution.acknowledgedAfterPersist).toBe(true);
   });
 
   it('serializes a concurrent restart behind the pending pause transition', async () => {
@@ -399,8 +511,41 @@ describe('TradingEngine', () => {
     await engine.start();
     await engine.pause();
 
-    expect(scheduler.intervals).toEqual([60_000]);
+    expect(scheduler.intervals).toEqual([30_000]);
     expect(scheduler.cancelled).toBe(true);
+  });
+
+  it('reschedules background checks when Recheck Interval changes', async () => {
+    const scheduler = new RecordingScheduler();
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([]),
+      execution: new RecordingExecution(),
+      scheduler,
+      now: fixedNow,
+    });
+
+    await engine.start();
+    engine.configure({ recheckInterval: 20 });
+
+    expect(scheduler.intervals).toEqual([30_000, 15_000]);
+    expect(scheduler.cancelled).toBe(true);
+  });
+
+  it('does not immediately rebuy a symbol during its volatility cooldown', async () => {
+    const marketData = new SequenceMarketData([
+      [quote('BTCUSDT', 100, 4)],
+      [quote('BTCUSDT', 97, -3)],
+      [quote('BTCUSDT', 100, 4)],
+    ]);
+    const execution = new RecordingExecution();
+    const engine = createTradingEngine({ marketData, execution, now: fixedNow });
+
+    await engine.start();
+    await engine.runCycle();
+    await engine.runCycle();
+
+    expect(execution.requests.map((request) => request.side)).toEqual(['buy', 'sell']);
+    expect(engine.snapshot().positions).toEqual([]);
   });
 
   it('rejects non-USDT Watchlist markets at the domain boundary', () => {
@@ -621,6 +766,7 @@ class FailingMarketData implements MarketDataPort {
 
 class RecordingScheduler {
   readonly intervals: number[] = [];
+  readonly oneShots: Array<() => Promise<void>> = [];
   cancelled = false;
 
   every(intervalMs: number, _task: () => Promise<void>) {
@@ -628,6 +774,10 @@ class RecordingScheduler {
     return () => {
       this.cancelled = true;
     };
+  }
+
+  once(_delayMs: number, task: () => Promise<void>) {
+    this.oneShots.push(task);
   }
 }
 
@@ -647,6 +797,53 @@ class ReconciledBuyExecution extends RecordingExecution {
     this.pending = false;
     return [{
       id: 'reconciled-buy',
+      side: 'buy' as const,
+      symbol: 'BTCUSDT',
+      quoteAmount: 100,
+      baseQuantity: 1,
+      price: 100,
+      filledAt: fixedNow().toISOString(),
+    }];
+  }
+}
+
+class InMemoryTradingStateRepository implements TradingStateRepository {
+  state: PersistedTradingState | null = null;
+
+  loadTradingState() {
+    return this.state ? structuredClone(this.state) : null;
+  }
+
+  saveTradingState(state: PersistedTradingState) {
+    this.state = structuredClone(state);
+  }
+}
+
+class PersistenceAwareExecution extends RecordingExecution {
+  acknowledgedAfterPersist = false;
+
+  constructor(private readonly repository: InMemoryTradingStateRepository) {
+    super();
+  }
+
+  acknowledgeFill() {
+    this.acknowledgedAfterPersist = this.repository.state?.positions.some((position) => position.symbol === 'BTCUSDT') ?? false;
+  }
+}
+
+class BootPendingBuyExecution extends RecordingExecution {
+  pending = true;
+
+  hasPendingOrders() {
+    return this.pending;
+  }
+
+  async reconcilePending() {
+    if (!this.pending) return [];
+    this.pending = false;
+    return [{
+      id: 'boot-reconciled-buy',
+      intentId: 'tw-boot-recovery',
       side: 'buy' as const,
       symbol: 'BTCUSDT',
       quoteAmount: 100,
