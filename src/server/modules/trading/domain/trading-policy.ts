@@ -34,6 +34,9 @@ export function validateTradingConfiguration(configuration: TradingConfiguration
     if (typeof value !== 'number' || !Number.isFinite(value) || value < minimum || value > maximum) {
       throw new Error(`${key} must be between ${minimum} and ${maximum}.`);
     }
+    if ((key === 'lookbackMinutes' || key === 'maxOpenPositions') && !Number.isInteger(value)) {
+      throw new Error(`${key} must be a whole number.`);
+    }
   }
   const watchlist = [...new Set(configuration.watchlist.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))];
   if (!configuration.autoUniverse && watchlist.length === 0) throw new Error('Watchlist needs at least one market.');

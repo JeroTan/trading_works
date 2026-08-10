@@ -37,6 +37,94 @@ describe('Trading policy', () => {
 
     expect(configuration.watchlist).toEqual(['BTCUSDT', 'ETHUSDT']);
   });
+
+  it.each([
+    ['lossLimitPercent', 0.49, 50.01],
+    ['orderSize', 9.99, 100_000.01],
+    ['momentumTriggerPercent', 0.09, 100.01],
+    ['lookbackMinutes', 0, 61],
+    ['stopLossPercent', 0.09, 50.01],
+    ['takeProfitPercent', 0.09, 200.01],
+    ['maxOpenPositions', 0, 11],
+  ] as const)('rejects %s outside its risk boundary', (key, belowMinimum, aboveMaximum) => {
+    expect(() => validateTradingConfiguration({ ...defaultTradingConfiguration, [key]: belowMinimum })).toThrow(
+      `${key} must be between`,
+    );
+    expect(() => validateTradingConfiguration({ ...defaultTradingConfiguration, [key]: aboveMaximum })).toThrow(
+      `${key} must be between`,
+    );
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'rejects a non-finite numeric setting: %s',
+    (orderSize) => {
+      expect(() => validateTradingConfiguration({ ...defaultTradingConfiguration, orderSize })).toThrow(
+        'orderSize must be between 10 and 100000.',
+      );
+    },
+  );
+
+  it.each([
+    ['lookbackMinutes', 1.5],
+    ['maxOpenPositions', 2.5],
+  ] as const)('rejects fractional %s', (key, value) => {
+    expect(() => validateTradingConfiguration({ ...defaultTradingConfiguration, [key]: value })).toThrow(
+      `${key} must be a whole number.`,
+    );
+  });
+
+  it('accepts exact minimum and maximum risk boundaries', () => {
+    expect(
+      validateTradingConfiguration({
+        ...defaultTradingConfiguration,
+        lossLimitPercent: 0.5,
+        orderSize: 100_000,
+        momentumTriggerPercent: 0.1,
+        lookbackMinutes: 60,
+        stopLossPercent: 50,
+        takeProfitPercent: 200,
+        maxOpenPositions: 10,
+      }),
+    ).toMatchObject({
+      lossLimitPercent: 0.5,
+      orderSize: 100_000,
+      momentumTriggerPercent: 0.1,
+      lookbackMinutes: 60,
+      stopLossPercent: 50,
+      takeProfitPercent: 200,
+      maxOpenPositions: 10,
+    });
+  });
+
+  it('requires at least one Watchlist market when Auto Universe is off', () => {
+    expect(() =>
+      validateTradingConfiguration({
+        ...defaultTradingConfiguration,
+        autoUniverse: false,
+        watchlist: [' ', ''],
+      }),
+    ).toThrow('Watchlist needs at least one market.');
+  });
+
+  it('allows an empty stored Watchlist while Auto Universe owns market selection', () => {
+    expect(
+      validateTradingConfiguration({
+        ...defaultTradingConfiguration,
+        autoUniverse: true,
+        watchlist: [],
+      }).watchlist,
+    ).toEqual([]);
+  });
+
+  it.each(['ETHBTC', 'BTC/USDT', 'BTC-USDT', 'USDT'])('rejects unsupported Watchlist symbol %s', (symbol) => {
+    expect(() =>
+      validateTradingConfiguration({
+        ...defaultTradingConfiguration,
+        autoUniverse: false,
+        watchlist: [symbol],
+      }),
+    ).toThrow('Watchlist supports Binance USDT spot symbols only.');
+  });
 });
 
 function position(unrealizedPnlPercent: number): Position {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createCompanionService } from './companion-service';
 import { defaultTradingConfiguration, type TradingSnapshot } from '../../trading/domain/trading-session';
@@ -43,6 +43,50 @@ describe('CompanionService', () => {
 
     expect(answer.content).toContain('still closing');
     expect(answer.content).toContain('cannot start yet');
+  });
+
+  it.each([
+    ['What markets are moving?', 'No market observations are available yet.'],
+    ['Where will income go?', 'Selected Payout Destination is binance.'],
+    ['Give me a summary.', 'Trading is paused in paper mode.'],
+  ])('answers %s locally without blocking on AI', async (message, expected) => {
+    const service = createCompanionService({ getSnapshot: () => snapshotFixture, agent: null });
+
+    const answer = await service.ask({ message, history: [] });
+
+    expect(answer.source).toBe('local');
+    expect(answer.content).toContain(expected);
+  });
+
+  it('uses configured read-only agent for on-demand and proactive explanations', async () => {
+    const agent = { answer: vi.fn(async () => 'Observed status only; no action taken.') };
+    const service = createCompanionService({
+      getSnapshot: () => snapshotFixture,
+      agent,
+      now: () => new Date('2026-08-10T08:00:00.000Z'),
+    });
+
+    const answer = await service.ask({
+      message: 'Why is it paused?',
+      history: [{ role: 'assistant', content: 'Previous status.' }],
+    });
+    const review = await service.proactiveReview();
+
+    expect(service.isConfigured()).toBe(true);
+    expect(answer).toEqual({
+      content: 'Observed status only; no action taken.',
+      source: 'cloudflare',
+      createdAt: '2026-08-10T08:00:00.000Z',
+    });
+    expect(review?.source).toBe('cloudflare');
+    expect(agent.answer).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not schedule a local proactive explanation without AI credentials', async () => {
+    const service = createCompanionService({ getSnapshot: () => snapshotFixture, agent: null });
+
+    await expect(service.proactiveReview()).resolves.toBeNull();
+    expect(service.isConfigured()).toBe(false);
   });
 });
 
