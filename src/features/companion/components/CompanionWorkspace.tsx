@@ -146,15 +146,15 @@ export function CompanionWorkspace() {
         </section>
 
         <aside className="space-y-3">
-          <section className="panel p-4" aria-labelledby="tools-heading">
-            <h2 id="tools-heading" className="flex items-center gap-2 text-sm font-semibold"><Wrench aria-hidden="true" className="size-4 text-info" strokeWidth={1.8} />What AI can see</h2>
+          <section className="panel p-4" aria-labelledby="inspections-heading">
+            <h2 id="inspections-heading" className="flex items-center gap-2 text-sm font-semibold"><Wrench aria-hidden="true" className="size-4 text-info" strokeWidth={1.8} />What Companion can inspect</h2>
             <ul className="mt-3 space-y-2">
-              {(status?.tools ?? ['Trading Session', 'Market watch', 'Risk glossary']).map((tool) => (
-                <li key={tool} className="flex items-center gap-2 rounded-lg bg-app-bg px-3 py-2 text-xs text-ink-muted"><CircleCheck aria-hidden="true" className="size-3.5 text-positive" />{tool}</li>
+              {(status?.inspections ?? ['Trading Session', 'Market watch', 'Risk glossary']).map((inspection) => (
+                <li key={inspection} className="flex items-center gap-2 rounded-lg bg-app-bg px-3 py-2 text-xs text-ink-muted"><CircleCheck aria-hidden="true" className="size-3.5 text-positive" />{inspection}</li>
               ))}
             </ul>
             <div className="mt-3 flex items-start gap-2 rounded-lg border border-line p-3 text-xs leading-5 text-ink-faint">
-              <LockKeyhole aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />No action tools. AI cannot trade, change settings, or move money.
+              <LockKeyhole aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />No action capabilities. Companion cannot trade, change settings, or move money.
             </div>
           </section>
 

@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import type { TradingSnapshot } from '../../trading/domain/trading-session';
 import type { MarketDataPort } from '../../trading/ports/market-data';
-import type { CompanionMessage } from '../domain/companion';
+import { companionInspections, type CompanionMessage } from '../domain/companion';
 import type { CompanionAgentPort } from '../ports/companion-agent';
 
 const SYSTEM_PROMPT = `You are Trading Works Companion, a calm read-only explainer for a beginner using an automated crypto trading MVP.
@@ -90,7 +90,7 @@ export function createReadOnlyCompanionTools(getSnapshot: () => TradingSnapshot,
     },
     {
       name: 'get_trading_session',
-      description: 'Read current Trading Session status, positions, risk settings, balance, and recent activity.',
+      description: companionInspections.tradingSession.description,
       schema: z.object({}),
     },
   );
@@ -112,7 +112,7 @@ export function createReadOnlyCompanionTools(getSnapshot: () => TradingSnapshot,
     },
     {
       name: 'get_market_watch',
-      description: 'Read latest short-window Binance market observations. Use for questions about movement or entry triggers.',
+      description: companionInspections.marketWatch.description,
       schema: z.object({ symbols: z.array(z.string().regex(/^[A-Za-z0-9]{5,20}$/)).max(8).optional() }),
     },
   );
@@ -126,7 +126,7 @@ export function createReadOnlyCompanionTools(getSnapshot: () => TradingSnapshot,
     }),
     {
       name: 'explain_risk_settings',
-      description: 'Read canonical beginner-friendly definitions for guardrails and execution modes.',
+      description: companionInspections.riskGlossary.description,
       schema: z.object({}),
     },
   );

@@ -1,8 +1,10 @@
 import type { MarketQuote } from './market';
+import type { PayoutDestination } from '../../../shared/domain/payout-destination';
+
+export type { PayoutDestination } from '../../../shared/domain/payout-destination';
 
 export type TradingStatus = 'paused' | 'running' | 'halted';
 export type ExecutionMode = 'paper' | 'testnet';
-export type PayoutDestination = 'binance' | 'maya' | 'gcash' | 'card';
 
 export interface TradingConfiguration {
   lossLimitPercent: number;

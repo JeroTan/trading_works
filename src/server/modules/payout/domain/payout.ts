@@ -1,4 +1,6 @@
-export type PayoutDestination = 'binance' | 'maya' | 'gcash' | 'card';
+import type { PayoutDestination } from '../../../shared/domain/payout-destination';
+
+export type { PayoutDestination } from '../../../shared/domain/payout-destination';
 export type PayoutCurrency = 'PHP' | 'USDT';
 
 export interface PayoutInstruction {

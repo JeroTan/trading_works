@@ -3,7 +3,7 @@ export interface CompanionMessage {
   content: string;
 }
 
-export interface CompanionRequest {
+export interface CompanionQuestion {
   message: string;
   history: CompanionMessage[];
 }
@@ -17,3 +17,23 @@ export interface CompanionAnswer {
 export interface ProactiveInsight extends CompanionAnswer {
   id: string;
 }
+
+export const companionInspections = {
+  tradingSession: {
+    id: 'trading-session',
+    label: 'Trading Session',
+    description: 'Read current Trading Session status, positions, risk settings, balance, and recent activity.',
+  },
+  marketWatch: {
+    id: 'market-watch',
+    label: 'Market watch',
+    description: 'Read latest short-window Binance market observations and entry-trigger context.',
+  },
+  riskGlossary: {
+    id: 'risk-glossary',
+    label: 'Risk glossary',
+    description: 'Read canonical beginner-friendly definitions for guardrails and Execution Modes.',
+  },
+} as const;
+
+export type CompanionInspection = (typeof companionInspections)[keyof typeof companionInspections];

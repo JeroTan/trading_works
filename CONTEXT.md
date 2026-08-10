@@ -1,20 +1,48 @@
 # Automated Trading
 
-Language for configuring, running, and understanding an automated spot-trading session.
+Language for configuring and running an automated spot-trading session while keeping execution and risk behavior understandable to a beginner.
 
-## Language
+## Roles
+
+**Operator**:
+The person who configures, starts, pauses, and observes a Trading Session.
+_Avoid_: Trader, user, depositor
+
+## Session and execution
 
 **Trading Session**:
-A continuous attempt to monitor eligible markets and place trades until paused or halted by a safety rule.
-_Avoid_: Bot process, automation process
+A continuous attempt to monitor eligible markets and place Orders until paused or halted by a safety rule.
+_Avoid_: Bot process, trader, GraphTrade
 
 **Execution Mode**:
-The environment where orders are filled: simulated paper trading or Binance Spot Testnet.
+The environment where Orders are filled: simulated paper trading or Binance Spot Testnet.
 _Avoid_: Test mode, live mode
 
 **Paper Trade**:
-A simulated order filled against market data without reaching an exchange account.
+A simulated Order Fill produced from market data without reaching an exchange account.
 _Avoid_: Fake order, demo order
+
+**Order**:
+A request to buy or sell one market through the configured Execution Mode.
+_Avoid_: Transaction, position
+
+**Order Fill**:
+Confirmed execution of an Order, including filled quantity, price, and time.
+_Avoid_: Transaction result, trade request
+
+**Position**:
+An open market exposure created by a buy Order Fill and closed by a sell Order Fill.
+_Avoid_: Order, coin, holding record
+
+## Strategy and risk
+
+**Trading Strategy**:
+The configured market-selection, entry, exit, sizing, and capacity rules applied by a Trading Session.
+_Avoid_: AI trader, GraphTrade, agent strategy
+
+**Momentum Trigger**:
+The minimum short-window price increase that makes an eligible market an entry candidate.
+_Avoid_: Buy signal, AI signal
 
 **Loss Limit**:
 The maximum permitted decrease from a Trading Session's starting equity; reaching it halts new entries and closes open Positions. Failed exits remain under close-only retry.
@@ -33,16 +61,18 @@ An automatically selected set of the 12 most-liquid eligible Binance USDT spot p
 _Avoid_: All coins, auto coins
 
 **Watchlist**:
-The user-selected markets considered when Auto Universe is off.
+The Operator-selected markets considered when Auto Universe is off.
 _Avoid_: Coin selection, favorites
 
-**Payout Destination**:
-The wallet or payment destination chosen to receive realized profit after settlement becomes available.
-_Avoid_: Income wallet, linked money
+**Realized P&L**:
+The accumulated gain or loss from closed Positions in the current Trading Session.
+_Avoid_: Income, wallet balance
 
-**Insight**:
-A plain-language observation about current market data, risk, or Trading Session activity.
-_Avoid_: Advice, signal
+**Equity**:
+Current cash plus marked value of open Positions.
+_Avoid_: Cash balance, payout balance
+
+## Display
 
 **Display Currency**:
 The fiat unit used to show converted values without changing the quote asset used for trading.

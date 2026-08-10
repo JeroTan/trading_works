@@ -83,7 +83,7 @@ Payout application -> provider translator -> wallet port
                                           `-> disabled runtime adapter
 ```
 
-Canonical language lives in `CONTEXT.md`; decisions live in `docs/adr`; detailed boundaries live in `docs/architecture.md`.
+Canonical language starts in `CONTEXT-MAP.md`; domain ownership and invariants live in `docs/domain-model.md`; decisions live in `docs/adr`; detailed technical boundaries live in `docs/architecture.md`.
 
 ## Data and implementation references
 
