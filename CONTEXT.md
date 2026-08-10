@@ -65,7 +65,7 @@ An Entry Sizing mode that uses the Operator's configured Order Amount for each n
 _Avoid_: Manual trade, fixed coin quantity
 
 **Dynamic Sizing**:
-An Entry Sizing mode that uses one third of current Session Cash for the next Position without exceeding the configured Order Amount ceiling.
+An Entry Sizing mode that uses one third of current Session Cash for the next Position. It may rise to an exchange's minimum tradable Order Amount only when that minimum remains within available Session Cash and the configured Order Amount ceiling.
 _Avoid_: AI sizing, unlimited compounding
 
 **Momentum Trigger**:

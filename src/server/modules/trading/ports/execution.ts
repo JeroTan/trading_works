@@ -25,6 +25,7 @@ export interface OrderFill {
 
 export interface ExecutionPort {
   placeOrder(request: OrderRequest): Promise<OrderFill>;
+  minimumBuyQuoteAmount?(symbol: string): Promise<number>;
   reconcilePending?(): Promise<OrderFill[]>;
   acknowledgeFill?(fill: OrderFill): Promise<void> | void;
   hasPendingOrders?(): boolean;

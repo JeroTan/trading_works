@@ -58,6 +58,61 @@ describe('TradingEngine', () => {
     ]);
   });
 
+  it('raises a Dynamic entry to Binance minimum when it remains within cash and Order Amount ceiling', async () => {
+    const execution = new MinimumAwareExecution(5);
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 50_000, 4)]),
+      execution,
+      executionMode: 'mainnet-live',
+      initialBalance: 0,
+      now: fixedNow,
+    });
+    engine.configure({ positionSizingMode: 'dynamic', orderSize: 10, maxOpenPositions: 1 });
+
+    engine.synchronizeCashBalance(12);
+    await engine.start();
+
+    expect(execution.requests).toEqual([
+      { side: 'buy', symbol: 'BTCUSDT', quoteAmount: 5, referencePrice: 50_000 },
+    ]);
+  });
+
+  it('does not exceed Order Amount ceiling to satisfy a Binance minimum', async () => {
+    const execution = new MinimumAwareExecution(12);
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 50_000, 4)]),
+      execution,
+      executionMode: 'mainnet-live',
+      initialBalance: 0,
+      now: fixedNow,
+    });
+    engine.configure({ positionSizingMode: 'dynamic', orderSize: 10, maxOpenPositions: 1 });
+
+    engine.synchronizeCashBalance(20);
+    await engine.start();
+
+    expect(execution.requests).toEqual([]);
+    expect(engine.snapshot()).toMatchObject({ cashBalance: 20, positions: [] });
+  });
+
+  it('does not satisfy a Binance minimum with unavailable Session Cash', async () => {
+    const execution = new MinimumAwareExecution(5);
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 50_000, 4)]),
+      execution,
+      executionMode: 'mainnet-live',
+      initialBalance: 0,
+      now: fixedNow,
+    });
+    engine.configure({ positionSizingMode: 'dynamic', orderSize: 10, maxOpenPositions: 1 });
+
+    engine.synchronizeCashBalance(4);
+    await engine.start();
+
+    expect(execution.requests).toEqual([]);
+    expect(engine.snapshot()).toMatchObject({ cashBalance: 4, positions: [] });
+  });
+
   it('enforces server risk ceilings for mainnet live configuration', () => {
     const engine = createTradingEngine({
       marketData: new StaticMarketData([]),
@@ -758,6 +813,16 @@ class RecordingExecution implements ExecutionPort {
       price: request.referencePrice,
       filledAt: fixedNow().toISOString(),
     };
+  }
+}
+
+class MinimumAwareExecution extends RecordingExecution {
+  constructor(private readonly minimum: number) {
+    super();
+  }
+
+  minimumBuyQuoteAmount() {
+    return Promise.resolve(this.minimum);
   }
 }
 

@@ -28,6 +28,10 @@ export class BinanceMainnetExecutionAdapter extends BinanceSpotExecutionAdapter 
     this.liveMaxBuyQuoteAmount = options.maxBuyQuoteAmount;
   }
 
+  async minimumBuyQuoteAmount(symbol: string) {
+    return (await this.loadMarketRules(symbol.toUpperCase())).minNotional;
+  }
+
   override async placeOrder(request: OrderRequest) {
     if (request.side === 'buy') {
       if (request.quoteAmount > this.liveMaxBuyQuoteAmount) {
