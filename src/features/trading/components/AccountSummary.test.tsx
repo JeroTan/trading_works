@@ -9,13 +9,24 @@ import { AccountSummary } from './AccountSummary';
 afterEach(cleanup);
 
 describe('AccountSummary', () => {
-  it('shows exact real Binance balances and read-only safeguards', () => {
-    render(<AccountSummary account={connectedAccount} executionMode="mainnet-readonly" formatDisplay={(value) => `$${value.toFixed(2)}`} />);
+  it('shows exact real Binance balances and positive session revenue', () => {
+    render(
+      <AccountSummary
+        account={connectedAccount}
+        formatDisplay={(value) => `$${value.toFixed(2)}`}
+        sessionPnl={1.25}
+        returnPercent={6.25}
+        startedAt="2026-08-10T08:00:00.000Z"
+      />,
+    );
 
     expect(screen.getAllByText('12.34567890 USDT')).toHaveLength(2);
     expect(screen.getByText('0.00000000 USDT')).toBeTruthy();
-    expect(screen.getByText('Withdrawals off')).toBeTruthy();
+    expect(screen.getByText('Session revenue')).toBeTruthy();
+    expect(screen.getByText('+$1.25').classList.contains('text-positive')).toBe(true);
+    expect(screen.getByText('Up +6.25% since start')).toBeTruthy();
     expect(screen.queryByText(/1,000/)).toBeNull();
+    expect(screen.queryByText('App mainnet mode')).toBeNull();
   });
 
   it('explains when real balance cannot be refreshed', () => {
@@ -33,28 +44,44 @@ describe('AccountSummary', () => {
           safeguards: null,
           error: 'Invalid API-key, IP, or permissions for action.',
         }}
-        executionMode="mainnet-live"
         formatDisplay={(value) => `$${value.toFixed(2)}`}
+        sessionPnl={0}
+        returnPercent={0}
+        startedAt={null}
       />,
     );
 
     expect(screen.getByRole('alert').textContent).toContain('Invalid API-key, IP, or permissions for action.');
   });
 
-  it('does not label live execution ready when Spot trading permission is disabled', () => {
+  it('shows negative revenue with a sign, direction text, and negative tone', () => {
     render(
       <AccountSummary
-        account={{
-          ...connectedAccount,
-          safeguards: { ...connectedAccount.safeguards, spotTradingEnabled: false },
-        }}
-        executionMode="mainnet-live"
+        account={connectedAccount}
         formatDisplay={(value) => `$${value.toFixed(2)}`}
+        sessionPnl={-0.5}
+        returnPercent={-2.5}
+        startedAt="2026-08-10T08:00:00.000Z"
       />,
     );
 
-    expect(screen.getByText('Review access')).toBeTruthy();
-    expect(screen.queryByText('Live enabled')).toBeNull();
+    expect(screen.getByText('−$0.50').classList.contains('text-negative')).toBe(true);
+    expect(screen.getByText('Down −2.50% since start')).toBeTruthy();
+  });
+
+  it('explains when session revenue tracking has not started', () => {
+    render(
+      <AccountSummary
+        account={connectedAccount}
+        formatDisplay={(value) => `$${value.toFixed(2)}`}
+        sessionPnl={0}
+        returnPercent={0}
+        startedAt={null}
+      />,
+    );
+
+    expect(screen.getByText('$0.00').classList.contains('text-ink')).toBe(true);
+    expect(screen.getByText('Starts with Trading Session')).toBeTruthy();
   });
 });
 
