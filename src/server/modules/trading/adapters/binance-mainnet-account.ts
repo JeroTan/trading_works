@@ -35,6 +35,18 @@ interface ApiRestrictionsResponse {
   permitsUniversalTransfer?: boolean;
 }
 
+interface TickerPriceResponse {
+  price?: string;
+}
+
+interface ExchangeInfoResponse {
+  symbols?: Array<{
+    status?: string;
+    quoteAsset?: string;
+    filters?: Array<{ filterType?: string; minNotional?: string }>;
+  }>;
+}
+
 const DEFAULT_BASE_URL = 'https://api.binance.com';
 const OBSERVATION_TTL_MS = 15_000;
 
@@ -81,6 +93,7 @@ export class BinanceMainnetAccountAdapter implements AccountObservationPort {
     const spotUsdt = sumAsset(spot.balances, 'USDT');
     const spotAvailableUsdt = freeAsset(spot.balances, 'USDT');
     const fundingUsdt = sumAsset(funding, 'USDT');
+    const nonUsdtSpotAssetCount = await this.countMaterialNonUsdtAssets(spot.balances);
 
     return {
       environment: 'binance-mainnet',
@@ -89,7 +102,7 @@ export class BinanceMainnetAccountAdapter implements AccountObservationPort {
       spotAvailableUsdt,
       fundingUsdt,
       totalUsdt: roundAsset(spotUsdt + fundingUsdt),
-      nonUsdtSpotAssetCount: countNonUsdtAssets(spot.balances),
+      nonUsdtSpotAssetCount,
       safeguards: toSafeguards(restrictions),
     };
   }
@@ -103,6 +116,43 @@ export class BinanceMainnetAccountAdapter implements AccountObservationPort {
       throw new Error(`Binance mainnet time check failed (${response.status}): ${body.msg ?? 'Invalid response.'}`);
     }
     return body.serverTime as number;
+  }
+
+  private async countMaterialNonUsdtAssets(balances: AssetBalance[] | undefined) {
+    const holdings = balances?.filter((balance) => balance.asset !== 'USDT' && sumBalance(balance) > 0) ?? [];
+    const material = await Promise.all(holdings.map(async (balance) => {
+      const asset = balance.asset?.trim().toUpperCase();
+      if (!asset) return true;
+      const symbol = `${asset}USDT`;
+      try {
+        const [ticker, exchange] = await Promise.all([
+          this.publicGet<TickerPriceResponse>(`/api/v3/ticker/price?symbol=${encodeURIComponent(symbol)}`),
+          this.publicGet<ExchangeInfoResponse>(`/api/v3/exchangeInfo?symbol=${encodeURIComponent(symbol)}`),
+        ]);
+        const market = exchange.symbols?.[0];
+        const notionalFilter = market?.filters?.find((filter) =>
+          filter.filterType === 'NOTIONAL' || filter.filterType === 'MIN_NOTIONAL');
+        const price = Number(ticker.price);
+        const minNotional = Number(notionalFilter?.minNotional);
+        if (market?.status !== 'TRADING' || market.quoteAsset !== 'USDT' || !(price > 0) || !(minNotional > 0)) {
+          return true;
+        }
+        return sumBalance(balance) * price >= minNotional;
+      } catch {
+        return true;
+      }
+    }));
+    return material.filter(Boolean).length;
+  }
+
+  private async publicGet<T>(path: string) {
+    const response = await this.fetcher(`${this.baseUrl}${path}`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const body = await response.json() as T & { msg?: string };
+    if (!response.ok) throw new Error(`Binance public market query failed (${response.status}): ${body.msg ?? 'Unknown error.'}`);
+    return body;
   }
 
   private signedGet<T>(path: string, serverTime: number) {
@@ -156,10 +206,6 @@ function sumAsset(balances: AssetBalance[] | undefined, asset: string) {
 
 function freeAsset(balances: AssetBalance[] | undefined, asset: string) {
   return roundAsset(parseAmount(balances?.find((item) => item.asset === asset)?.free));
-}
-
-function countNonUsdtAssets(balances: AssetBalance[] | undefined) {
-  return balances?.filter((balance) => balance.asset !== 'USDT' && sumBalance(balance) > 0).length ?? 0;
 }
 
 function sumBalance(balance: AssetBalance) {
