@@ -6,7 +6,7 @@ Beginner-facing crypto automation MVP. Astro serves two pages; React islands own
 
 - `/` — Trading workspace with one Start/Pause control, Loss Limit, live Binance chart, 12-market liquid Auto Universe or manual Watchlist, strategy settings, positions, activity, display currency, and payout destination preview.
 - `/companion` — LangGraph AI companion with read-only session, market, and risk tools.
-- Paper execution by default. Binance Spot Testnet optional. Mainnet balance observation optional; mainnet Orders absent.
+- Paper execution by default. Binance Spot Testnet, mainnet read-only observation, and guarded mainnet live Spot execution available.
 - Payout translators for Binance, Maya, GCash, and card. Transfers disabled in app runtime.
 - Process-local state. Restarting Node resets session.
 - Loss Limit halts entries and liquidates Positions. Failed exits remain in close-only retry until flat.
@@ -55,7 +55,7 @@ BINANCE_API_KEY=
 BINANCE_API_SECRET=
 ```
 
-Use Spot Testnet keys only. App contains no mainnet Order execution mode.
+Use Spot Testnet keys only.
 
 Production Binance balance observation without Orders:
 
@@ -66,6 +66,17 @@ BINANCE_API_SECRET=
 ```
 
 Use a production key restricted to trusted IPs. Keep withdrawals and transfers disabled. This mode reads Spot/Funding USDT and API safeguard flags; Trading Session start and every Order path remain locked.
+
+Production Binance automatic Spot execution:
+
+```dotenv
+BINANCE_EXECUTION_MODE=mainnet-live
+BINANCE_API_KEY=
+BINANCE_API_SECRET=
+BINANCE_LIVE_MAX_ORDER_USDT=10
+```
+
+Mainnet live starts paused. Clicking **Start live trading** requires confirmation, validates API safeguards, synchronizes free Spot USDT, and enables capped real MARKET Orders. Server ceilings allow one concurrent Position and at most 5% Loss Limit; `BINANCE_LIVE_MAX_ORDER_USDT` controls per-buy cap. Use a dedicated Spot wallet with no existing crypto holdings. A fresh runtime blocks Start when it finds non-USDT Spot assets because process-local MVP cannot reconstruct those Positions safely.
 
 ## Verify
 
@@ -85,7 +96,7 @@ Client features use Bulletproof React grouping under `src/features`. Server modu
 Trading UI -> HTTP API -> Trading application -> domain
                                       |-> Binance market data
                                       |-> Binance mainnet Account Observation
-                                      |-> paper / Spot Testnet execution
+                                      |-> paper / Spot Testnet / guarded mainnet execution
 
 Companion UI -> HTTP API -> Companion application -> LangGraph
                                                 `-> Cloudflare Workers AI
@@ -101,6 +112,8 @@ Canonical language starts in `CONTEXT-MAP.md`; domain ownership and invariants l
 - [Binance volatility bot reference](https://github.com/CyberPunkMetalHead/Binance-volatility-trading-bot)
 - [Binance Spot market-data endpoints](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)
 - [Binance Spot Testnet](https://developers.binance.com/docs/binance-spot-api-docs/faqs/testnet)
+- [Binance Spot trade endpoints](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/trading-endpoints)
+- [Binance Spot filters](https://developers.binance.com/docs/binance-spot-api-docs/filters)
 - [Binance Wallet API](https://developers.binance.com/docs/wallet/asset/funding-wallet)
 - [Cloudflare OpenAI-compatible API](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/)
 - [Cloudflare GPT-OSS-120B](https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/)
@@ -110,4 +123,4 @@ Canonical language starts in `CONTEXT-MAP.md`; domain ownership and invariants l
 
 ## Safety
 
-Educational software, not investment advice. Automated trading can lose money. Validate strategy with paper execution, then Spot Testnet. Never reuse one key pair across Testnet and production, and never enable production withdrawals.
+Educational software, not investment advice. Automated trading can lose money. Validate strategy with paper execution, then Spot Testnet. Never reuse one key pair across Testnet and production, and never enable production withdrawals or transfers.

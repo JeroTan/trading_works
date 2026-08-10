@@ -50,7 +50,7 @@ export function TradingWorkspace() {
       />
 
       {snapshot.account ? (
-        <AccountSummary account={snapshot.account} formatDisplay={format} />
+        <AccountSummary account={snapshot.account} executionMode={snapshot.executionMode} formatDisplay={format} />
       ) : (
         <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Session summary">
           <StatCard label="Portfolio equity" value={format(snapshot.equity)} detail="Session value" icon={CircleDollarSign} />

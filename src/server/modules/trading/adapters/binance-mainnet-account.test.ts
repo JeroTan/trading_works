@@ -10,7 +10,7 @@ describe('BinanceMainnetAccountAdapter', () => {
       if (url.includes('/api/v3/account?')) {
         return json({
           balances: [
-            { asset: 'BTC', free: '0', locked: '0' },
+            { asset: 'BTC', free: '0.001', locked: '0' },
             { asset: 'USDT', free: '1.25000000', locked: '0.50000000' },
           ],
         });
@@ -43,8 +43,10 @@ describe('BinanceMainnetAccountAdapter', () => {
       environment: 'binance-mainnet',
       observedAt: '2026-08-10T08:00:00.000Z',
       spotUsdt: 1.75,
+      spotAvailableUsdt: 1.25,
       fundingUsdt: 1,
       totalUsdt: 2.75,
+      nonUsdtSpotAssetCount: 1,
       safeguards: {
         ipRestricted: true,
         readingEnabled: true,

@@ -79,14 +79,17 @@ export class BinanceMainnetAccountAdapter implements AccountObservationPort {
       this.signedGet<ApiRestrictionsResponse>('/sapi/v1/account/apiRestrictions', serverTime),
     ]);
     const spotUsdt = sumAsset(spot.balances, 'USDT');
+    const spotAvailableUsdt = freeAsset(spot.balances, 'USDT');
     const fundingUsdt = sumAsset(funding, 'USDT');
 
     return {
       environment: 'binance-mainnet',
       observedAt: this.now().toISOString(),
       spotUsdt,
+      spotAvailableUsdt,
       fundingUsdt,
       totalUsdt: roundAsset(spotUsdt + fundingUsdt),
+      nonUsdtSpotAssetCount: countNonUsdtAssets(spot.balances),
       safeguards: toSafeguards(restrictions),
     };
   }
@@ -149,6 +152,21 @@ function sumAsset(balances: AssetBalance[] | undefined, asset: string) {
       parseAmount(balance.freeze) +
       parseAmount(balance.withdrawing),
   );
+}
+
+function freeAsset(balances: AssetBalance[] | undefined, asset: string) {
+  return roundAsset(parseAmount(balances?.find((item) => item.asset === asset)?.free));
+}
+
+function countNonUsdtAssets(balances: AssetBalance[] | undefined) {
+  return balances?.filter((balance) => balance.asset !== 'USDT' && sumBalance(balance) > 0).length ?? 0;
+}
+
+function sumBalance(balance: AssetBalance) {
+  return parseAmount(balance.free) +
+    parseAmount(balance.locked) +
+    parseAmount(balance.freeze) +
+    parseAmount(balance.withdrawing);
 }
 
 function parseAmount(value: string | undefined) {

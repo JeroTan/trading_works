@@ -101,6 +101,18 @@ describe('CompanionService', () => {
     expect(answer.content).toContain('Production Orders and transfers are locked');
     expect(answer.content).not.toContain('Equity is 0.00');
   });
+
+  it('states that mainnet live automation uses real Spot Orders', async () => {
+    const service = createCompanionService({
+      getSnapshot: () => ({ ...snapshotFixture, executionMode: 'mainnet-live', cashBalance: 20, equity: 20 }),
+      agent: null,
+    });
+
+    const answer = await service.ask({ message: 'What happens when I start trading?', history: [] });
+
+    expect(answer.content).toContain('real Binance Spot Orders');
+    expect(answer.content).toContain('Loss Limit');
+  });
 });
 
 const snapshotFixture: TradingSnapshot = {

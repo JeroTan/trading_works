@@ -9,8 +9,8 @@ Server code is organized around deep domain modules:
 ```text
 HTTP route -> application module -> domain model
                           |-> market-data port -> Binance market-data adapter
-                          |-> account port      -> Binance mainnet read-only adapter
-                          |-> execution port   -> paper or Binance Testnet adapter
+                          |-> account port      -> Binance mainnet observation adapter
+                          |-> execution port   -> paper, Binance Testnet, or guarded mainnet adapter
                           |-> payout port      -> provider translator -> wallet adapter
                           `-> companion port   -> LangGraph -> Cloudflare AI adapter
 ```
@@ -21,13 +21,13 @@ Bounded-context ownership, model classifications, invariants, and rejected vocab
 
 ## Runtime boundary
 
-`npm run dev` and `npm start` own Trading Session lifetime. Closing a browser tab does not stop server work; stopping Node process does. MVP state is process-local and resets after restart. Durable state, authentication, and multi-user isolation remain future work.
+`npm run dev` and `npm start` own Trading Session lifetime. Closing a browser tab does not stop server work; stopping Node process does. MVP state is process-local and resets after restart. Mainnet live Start then refuses to proceed when non-USDT Spot assets exist because it cannot prove they belong to current runtime. Durable state, authentication, and multi-user isolation remain future work.
 
 ## Safety boundary
 
-MVP never submits mainnet orders. Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. Mainnet read-only mode uses production credentials only to observe Spot/Funding USDT and API safeguards; engine start and execution adapter both reject Orders. Companion can use read-only Inspections; it cannot start trading, change risk, select markets, or place Orders. Loss Limit changes session to `halted`, blocks entries, and liquidates Positions; failed exits remain on close-only retry.
+Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. Mainnet read-only observes production balances while rejecting Orders. Mainnet live uses production credentials for Spot MARKET Orders only after explicit Start confirmation and server readiness checks; withdrawals and transfers remain unused. Companion can use read-only Inspections; it cannot start trading, change risk, select markets, or place Orders. Loss Limit changes session to `halted`, blocks entries, and liquidates tracked Positions; failed exits remain on close-only retry.
 
-Testnet orders carry stable client order IDs. Ambiguous network outcomes remain pending, observe a minimum 30-second negative-query grace, and reconcile before every later cycle even if entry signal disappears. Pause waits for active execution and reconciliation before returning its final snapshot; unresolved outcomes keep session running rather than claim a settled pause.
+Testnet and mainnet live Orders carry stable client Order IDs. Ambiguous network outcomes remain pending, observe a minimum 30-second negative-query grace, and reconcile before every later cycle even if entry signal disappears. Pause waits for active execution and reconciliation before returning its final snapshot; unresolved outcomes keep session running rather than claim a settled pause. Mainnet live enforces configured hard USDT cap, one concurrent Position, at most 5% Loss Limit, exchange MARKET_LOT_SIZE on exits, and net commission-aware Order Fills.
 
 ## Companion boundary and timing
 

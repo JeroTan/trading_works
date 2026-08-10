@@ -39,7 +39,11 @@ function createLocalAnswer(question: string, snapshot: TradingSnapshot) {
   const config = snapshot.configuration;
   let answer: string;
 
-  if (snapshot.executionMode === 'mainnet-readonly' && /wallet|balance|money|payout|income/.test(normalized)) {
+  if (snapshot.executionMode === 'mainnet-live' && /start|risk|loss|stop|safe|trade|buy|order|nothing/.test(normalized)) {
+    answer = `Starting mainnet live automation can place real Binance Spot Orders. Each buy is capped by server configuration; ${config.lossLimitPercent}% Loss Limit halts entries and exits tracked Positions. Withdrawals and transfers are not used.`;
+  } else if (snapshot.executionMode === 'mainnet-live' && /wallet|balance|money|payout|income/.test(normalized)) {
+    answer = 'Production balances are shown on Trading page. Only free Spot USDT becomes Trading Capital; Funding USDT is not spent by Spot Orders.';
+  } else if (snapshot.executionMode === 'mainnet-readonly' && /wallet|balance|money|payout|income/.test(normalized)) {
     answer = 'The real Binance balance is shown on the Trading page from a read-only Account Observation. Production Orders and transfers are locked.';
   } else if (snapshot.executionMode === 'mainnet-readonly' && /risk|loss|stop|safe|why|trade|buy|nothing/.test(normalized)) {
     answer = 'Mainnet read-only mode can observe production balances and public markets, but Production Orders are locked. Switch to paper or Spot Testnet to run a Trading Session.';
@@ -62,6 +66,8 @@ function createLocalAnswer(question: string, snapshot: TradingSnapshot) {
     answer = leaders.length ? `Latest ${config.lookbackMinutes}-minute leaders: ${leaders.join(', ')}.` : 'No market observations are available yet.';
   } else if (/wallet|payout|income|maya|gcash|card/.test(normalized)) {
     answer = `Selected Payout Destination is ${config.payoutDestination}. Transfers are disabled in MVP; selection only prepares the provider translation path.`;
+  } else if (snapshot.executionMode === 'mainnet-live') {
+    answer = 'Mainnet live mode is connected to real Binance Spot execution. Start requires explicit confirmation and production safety checks.';
   } else if (snapshot.executionMode === 'mainnet-readonly') {
     answer = 'Production Binance Account Observation is active in mainnet read-only mode. Trading Session execution is locked.';
   } else {
