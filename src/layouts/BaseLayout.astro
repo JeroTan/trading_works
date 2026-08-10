@@ -36,23 +36,39 @@ const pathname = Astro.url.pathname;
         <nav aria-label="Primary navigation" class="flex items-center gap-1 rounded-xl bg-surface p-1">
           <a
             href="/trading"
+            aria-label="Trading"
             aria-current={pathname.startsWith('/trading') ? 'page' : undefined}
             class:list={[
               'flex min-h-10 items-center rounded-lg px-3 text-sm font-medium transition-colors duration-200',
               pathname.startsWith('/trading') ? 'bg-surface-soft text-ink' : 'text-ink-muted hover:text-ink',
             ]}
           >
-            Trading
+            <span class="sm:hidden">Trade</span>
+            <span class="hidden sm:inline">Trading</span>
+          </a>
+          <a
+            href="/performance"
+            aria-label="Performance"
+            aria-current={pathname.startsWith('/performance') ? 'page' : undefined}
+            class:list={[
+              'flex min-h-10 items-center rounded-lg px-2.5 text-sm font-medium transition-colors duration-200 sm:px-3',
+              pathname.startsWith('/performance') ? 'bg-surface-soft text-ink' : 'text-ink-muted hover:text-ink',
+            ]}
+          >
+            <span class="sm:hidden">P&amp;L</span>
+            <span class="hidden sm:inline">Performance</span>
           </a>
           <a
             href="/companion"
+            aria-label="AI companion"
             aria-current={pathname.startsWith('/companion') ? 'page' : undefined}
             class:list={[
-              'flex min-h-10 items-center rounded-lg px-3 text-sm font-medium transition-colors duration-200',
+              'flex min-h-10 items-center rounded-lg px-2.5 text-sm font-medium transition-colors duration-200 sm:px-3',
               pathname.startsWith('/companion') ? 'bg-surface-soft text-ink' : 'text-ink-muted hover:text-ink',
             ]}
           >
-            AI companion
+            <span class="sm:hidden">AI</span>
+            <span class="hidden sm:inline">AI companion</span>
           </a>
         </nav>
         <div id="header-action" class="min-w-8">
