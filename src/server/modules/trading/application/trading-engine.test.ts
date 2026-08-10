@@ -64,6 +64,25 @@ describe('TradingEngine', () => {
     });
   });
 
+  it('halts at the exact Loss Limit boundary', async () => {
+    const marketData = new SequenceMarketData([
+      [quote('BTCUSDT', 100, 3.8)],
+      [quote('BTCUSDT', 95, -5)],
+    ]);
+    const engine = createTradingEngine({ marketData, execution: new RecordingExecution(), now: fixedNow });
+    engine.configure({ lossLimitPercent: 0.5, stopLossPercent: 10 });
+
+    await engine.start();
+    await engine.runCycle();
+
+    expect(engine.snapshot()).toMatchObject({
+      status: 'halted',
+      cashBalance: 995,
+      haltReason: 'Loss Limit reached (0.50%).',
+      positions: [],
+    });
+  });
+
   it('liquidates aggregate losses before individual Stop Loss thresholds', async () => {
     const marketData = new SequenceMarketData([
       [quote('BTCUSDT', 100, 4), quote('ETHUSDT', 100, 4), quote('SOLUSDT', 100, 4)],

@@ -7,6 +7,12 @@ import {
   type TradingSnapshot,
   type TradingStatus,
 } from '../domain/trading-session';
+import {
+  calculateLossLimitDrawdownPercent,
+  getPositionExitReason,
+  hasReachedLossLimit,
+  validateTradingConfiguration,
+} from '../domain/trading-policy';
 import type { ExecutionPort } from '../ports/execution';
 import type { MarketDataPort, MarketQuote } from '../ports/market-data';
 import type { SchedulerPort } from '../ports/scheduler';
@@ -120,7 +126,7 @@ class InMemoryTradingEngine implements TradingEngine {
   }
 
   configure(configuration: Partial<TradingConfiguration>) {
-    this.configuration = validateConfiguration({ ...this.configuration, ...configuration });
+    this.configuration = validateTradingConfiguration({ ...this.configuration, ...configuration });
     return this.snapshot();
   }
 
@@ -177,7 +183,7 @@ class InMemoryTradingEngine implements TradingEngine {
     }
 
     const drawdownPercent = this.lossLimitDrawdown();
-    if (drawdownPercent >= this.configuration.lossLimitPercent) {
+    if (hasReachedLossLimit(drawdownPercent, this.configuration.lossLimitPercent)) {
       this.haltForLossLimit(drawdownPercent);
       await this.liquidateHaltedPositions();
       return this.snapshot();
@@ -186,7 +192,7 @@ class InMemoryTradingEngine implements TradingEngine {
     await this.closeTriggeredPositions();
     if (this.status !== 'running') return this.snapshot();
     const postExitDrawdownPercent = this.lossLimitDrawdown();
-    if (postExitDrawdownPercent >= this.configuration.lossLimitPercent) {
+    if (hasReachedLossLimit(postExitDrawdownPercent, this.configuration.lossLimitPercent)) {
       this.haltForLossLimit(postExitDrawdownPercent);
       await this.liquidateHaltedPositions();
       return this.snapshot();
@@ -240,17 +246,10 @@ class InMemoryTradingEngine implements TradingEngine {
   }
 
   private async closeTriggeredPositions() {
-    const positionsToClose = this.positions.filter(
-      (position) =>
-        position.unrealizedPnlPercent <= -this.configuration.stopLossPercent ||
-        position.unrealizedPnlPercent >= this.configuration.takeProfitPercent,
-    );
-
-    for (const position of positionsToClose) {
+    for (const position of [...this.positions]) {
+      const exitReason = getPositionExitReason(position, this.configuration);
+      if (!exitReason) continue;
       if (this.status !== 'running') break;
-      const exitReason = position.unrealizedPnlPercent >= this.configuration.takeProfitPercent
-        ? 'take profit'
-        : 'stop loss';
       await this.closePosition(position, exitReason);
     }
   }
@@ -271,8 +270,7 @@ class InMemoryTradingEngine implements TradingEngine {
   }
 
   private lossLimitDrawdown() {
-    const equity = this.calculateEquity();
-    return this.startingEquity === 0 ? 0 : ((this.startingEquity - equity) / this.startingEquity) * 100;
+    return calculateLossLimitDrawdownPercent(this.startingEquity, this.calculateEquity());
   }
 
   private haltForLossLimit(drawdownPercent: number) {
@@ -373,27 +371,3 @@ const roundMoney = (value: number) => Math.round(value * 100) / 100;
 const roundPercent = (value: number) => Math.round(value * 100) / 100;
 const formatUsdt = (value: number) => `${roundMoney(value).toFixed(2)} USDT`;
 const formatSignedUsdt = (value: number) => `${value >= 0 ? '+' : ''}${roundMoney(value).toFixed(2)} USDT`;
-
-function validateConfiguration(configuration: TradingConfiguration): TradingConfiguration {
-  const ranges: Array<[keyof TradingConfiguration, number, number]> = [
-    ['lossLimitPercent', 0.5, 50],
-    ['orderSize', 10, 100_000],
-    ['momentumTriggerPercent', 0.1, 100],
-    ['lookbackMinutes', 1, 60],
-    ['stopLossPercent', 0.1, 50],
-    ['takeProfitPercent', 0.1, 200],
-    ['maxOpenPositions', 1, 10],
-  ];
-  for (const [key, minimum, maximum] of ranges) {
-    const value = configuration[key];
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < minimum || value > maximum) {
-      throw new Error(`${key} must be between ${minimum} and ${maximum}.`);
-    }
-  }
-  const watchlist = [...new Set(configuration.watchlist.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))];
-  if (!configuration.autoUniverse && watchlist.length === 0) throw new Error('Watchlist needs at least one market.');
-  if (watchlist.some((symbol) => !/^[A-Z0-9]{1,16}USDT$/.test(symbol))) {
-    throw new Error('Watchlist supports Binance USDT spot symbols only.');
-  }
-  return { ...configuration, watchlist };
-}

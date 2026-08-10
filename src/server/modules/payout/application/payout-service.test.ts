@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createPayoutService } from './payout-service';
+import { DisabledWalletAdapter } from '../adapters/disabled-wallet';
 import { InMemoryWalletAdapter } from '../adapters/in-memory-wallet';
 import { MayaPayoutTranslator } from '../adapters/maya-payout-translator';
 
@@ -38,5 +39,20 @@ describe('PayoutService', () => {
     expect(wallet.transfers).toEqual([
       expect.objectContaining({ provider: 'maya', amountMinor: 25_000, recipient: '639171234567' }),
     ]);
+  });
+
+  it('rejects a real transfer while MVP wallet execution is disabled', async () => {
+    const service = createPayoutService({
+      translators: [new MayaPayoutTranslator()],
+      wallet: new DisabledWalletAdapter(),
+    });
+
+    await expect(
+      service.transfer({
+        destination: 'maya',
+        amount: { value: 250, currency: 'PHP' },
+        recipientReference: '639171234567',
+      }),
+    ).rejects.toThrow('Wallet transfers are disabled in MVP.');
   });
 });

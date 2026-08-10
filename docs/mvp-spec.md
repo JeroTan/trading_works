@@ -29,7 +29,7 @@ Simple two-page automated crypto trading app for beginner use. Binance market da
 
 - Dedicated page supports natural-language questions about current session, markets, risk, and payout setup.
 - LangGraph agent uses Cloudflare OpenAI-compatible API with `@cf/openai/gpt-oss-120b` when credentials exist.
-- Agent tools remain read-only: session state, market watch, and risk glossary.
+- Companion Inspections remain read-only: Trading Session, market watch, and risk glossary.
 - On-demand questions run immediately. Proactive review runs every five minutes only while Trading Session runs.
 - Missing AI credentials degrade to local status explanations without blocking trading.
 

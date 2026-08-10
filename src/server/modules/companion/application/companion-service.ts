@@ -1,5 +1,5 @@
 import type { TradingSnapshot } from '../../trading/domain/trading-session';
-import type { CompanionAnswer, CompanionRequest } from '../domain/companion';
+import type { CompanionAnswer, CompanionQuestion } from '../domain/companion';
 import type { CompanionAgentPort } from '../ports/companion-agent';
 
 interface CompanionServiceDependencies {
@@ -9,17 +9,17 @@ interface CompanionServiceDependencies {
 }
 
 export interface CompanionService {
-  ask(request: CompanionRequest): Promise<CompanionAnswer>;
+  ask(question: CompanionQuestion): Promise<CompanionAnswer>;
   proactiveReview(): Promise<CompanionAnswer | null>;
   isConfigured(): boolean;
 }
 
 export function createCompanionService({ getSnapshot, agent, now = () => new Date() }: CompanionServiceDependencies): CompanionService {
   return {
-    async ask(request) {
+    async ask(question) {
       const content = agent
-        ? await agent.answer(request.message, request.history)
-        : createLocalAnswer(request.message, getSnapshot());
+        ? await agent.answer(question.message, question.history)
+        : createLocalAnswer(question.message, getSnapshot());
       return { content, source: agent ? 'cloudflare' : 'local', createdAt: now().toISOString() };
     },
     async proactiveReview() {

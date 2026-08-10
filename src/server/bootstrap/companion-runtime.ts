@@ -1,6 +1,10 @@
 import { createCompanionService, type CompanionService } from '@/server/modules/companion/application/companion-service';
 import { LangGraphCloudflareAgent } from '@/server/modules/companion/adapters/langgraph-cloudflare-agent';
-import type { CompanionRequest, ProactiveInsight } from '@/server/modules/companion/domain/companion';
+import {
+  companionInspections,
+  type CompanionQuestion,
+  type ProactiveInsight,
+} from '@/server/modules/companion/domain/companion';
 import { NodeScheduler } from '@/server/modules/trading/adapters/node-scheduler';
 
 import { readRuntimeEnvironment } from './runtime-environment';
@@ -10,7 +14,7 @@ export interface CompanionStatus {
   configured: boolean;
   model: string;
   reviewIntervalMs: number;
-  tools: string[];
+  inspections: string[];
   latestInsights: ProactiveInsight[];
 }
 
@@ -51,8 +55,8 @@ class CompanionRuntime {
     });
   }
 
-  ask(request: CompanionRequest) {
-    return this.service.ask(request);
+  ask(question: CompanionQuestion) {
+    return this.service.ask(question);
   }
 
   status(): CompanionStatus {
@@ -60,7 +64,7 @@ class CompanionRuntime {
       configured: this.service.isConfigured(),
       model: this.model,
       reviewIntervalMs: this.reviewIntervalMs,
-      tools: ['Trading Session', 'Market watch', 'Risk glossary'],
+      inspections: Object.values(companionInspections).map((inspection) => inspection.label),
       latestInsights: this.latestInsights.map((insight) => ({ ...insight })),
     };
   }

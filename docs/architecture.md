@@ -11,10 +11,12 @@ HTTP route -> application module -> domain model
                           |-> market-data port -> Binance market-data adapter
                           |-> execution port   -> paper or Binance Testnet adapter
                           |-> payout port      -> provider translator -> wallet adapter
-                          `-> insight port     -> LangGraph -> Cloudflare AI adapter
+                          `-> companion port   -> LangGraph -> Cloudflare AI adapter
 ```
 
 Ports exist only where behavior varies: production-like external adapter plus in-memory test adapter. Tests exercise application interfaces, not internal collaborators.
+
+Bounded-context ownership, model classifications, invariants, and rejected vocabulary live in [`domain-model.md`](./domain-model.md). Canonical terms and context relationships start at [`CONTEXT-MAP.md`](../CONTEXT-MAP.md).
 
 ## Runtime boundary
 
@@ -22,13 +24,13 @@ Ports exist only where behavior varies: production-like external adapter plus in
 
 ## Safety boundary
 
-MVP never submits mainnet orders. Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. AI can inspect read-only tools; it cannot start trading, change risk, select markets, or place orders. Loss Limit changes session to `halted`, blocks entries, and liquidates Positions; failed exits remain on close-only retry.
+MVP never submits mainnet orders. Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. Companion can use read-only Inspections; it cannot start trading, change risk, select markets, or place Orders. Loss Limit changes session to `halted`, blocks entries, and liquidates Positions; failed exits remain on close-only retry.
 
 Testnet orders carry stable client order IDs. Ambiguous network outcomes remain pending, observe a minimum 30-second negative-query grace, and reconcile before every later cycle even if entry signal disappears. Pause waits for active execution and reconciliation before returning its final snapshot; unresolved outcomes keep session running rather than claim a settled pause.
 
-## Companion timing
+## Companion boundary and timing
 
-On-demand questions invoke companion immediately. Background review starts with Trading Session runtime and runs every five minutes by default, only while session status is `running`. Companion errors stay inside companion boundary and never propagate into Trading Engine scheduler.
+On-demand Companion Questions invoke Companion immediately. Background Companion Review starts with Trading Session runtime and runs every five minutes by default, only while session status is `running`. Companion Inspections are read-only. Companion errors stay inside Companion boundary and never propagate into Trading Engine scheduler.
 
 ## Payout translation boundary
 

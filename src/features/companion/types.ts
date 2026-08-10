@@ -10,7 +10,7 @@ export interface CompanionStatus {
   configured: boolean;
   model: string;
   reviewIntervalMs: number;
-  tools: string[];
+  inspections: string[];
   latestInsights: Array<{
     id: string;
     content: string;
