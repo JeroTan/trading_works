@@ -1,5 +1,7 @@
 import { ArrowRight, Bot, CircleCheck, Clock3, ShieldCheck, Sparkles } from 'lucide-react';
 
+import { useCompanionStatus } from '@/features/companion/hooks/use-companion-status';
+
 import type { MarketQuote, TradingSnapshot } from '../types';
 
 interface InsightPanelProps {
@@ -8,8 +10,10 @@ interface InsightPanelProps {
 }
 
 export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
+  const { status } = useCompanionStatus();
   const lead = [...quotes].sort((left, right) => right.momentumPercent - left.momentumPercent)[0];
-  const insight = buildInsight(snapshot, lead);
+  const proactiveInsight = status?.latestInsights[0];
+  const insight = proactiveInsight?.content ?? buildInsight(snapshot, lead);
 
   return (
     <aside className="space-y-3" aria-label="Trading insights">
@@ -26,10 +30,10 @@ export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
         <div className="p-4">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-app-bg px-2 py-1 text-[0.68rem] font-semibold text-ink-muted">
             <Bot aria-hidden="true" className="size-3" />
-            Local summary
+            {proactiveInsight ? 'Cloudflare AI' : 'Local summary'}
           </span>
           <p className="mt-3 text-sm leading-6 text-ink">{insight}</p>
-          <p className="mt-3 text-xs leading-5 text-ink-faint">Cloudflare GPT-OSS-120B activates after credentials are added. AI cannot place trades or change risk.</p>
+          <p className="mt-3 text-xs leading-5 text-ink-faint">{status?.configured ? 'GPT-OSS-120B reviews every five minutes while trading.' : 'Cloudflare GPT-OSS-120B activates after credentials are added.'} AI cannot place trades or change risk.</p>
           <a href="/companion" className="mt-4 flex min-h-11 items-center justify-between rounded-xl border border-line bg-surface-soft px-3 text-sm font-semibold text-ink-muted transition-colors duration-200 hover:border-line-strong hover:text-ink">
             Ask AI companion
             <ArrowRight aria-hidden="true" className="size-4" strokeWidth={1.8} />

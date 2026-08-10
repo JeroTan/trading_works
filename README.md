@@ -1,0 +1,98 @@
+# Trading Works
+
+Beginner-facing crypto automation MVP. Astro serves two pages; React islands own live controls and chart interaction. Node process runs Trading Session in background while browser tab may close.
+
+## MVP
+
+- `/` — Trading workspace with one Start/Pause control, Loss Limit, live Binance chart, Auto Universe or Watchlist, strategy settings, positions, activity, display currency, and payout destination preview.
+- `/companion` — LangGraph AI companion with read-only session, market, and risk tools.
+- Paper execution by default. Binance Spot Testnet optional. Mainnet absent.
+- Payout translators for Binance, Maya, GCash, and card. Transfers disabled in app runtime.
+- Process-local state. Restarting Node resets session.
+
+Strategy follows reference bot's core idea: scan liquid USDT markets for short-window volatility, open bounded positions after momentum trigger, and exit at Stop Loss or Take Profit. Defaults remain editable and paper-safe.
+
+## Run
+
+Requires current Node.js LTS.
+
+```powershell
+npm install
+Copy-Item .env.example .env
+npm run dev
+```
+
+Open `http://localhost:4321`.
+
+Production-like local build:
+
+```powershell
+npm run build
+npm start
+```
+
+## Credentials
+
+Paper trading, Binance chart data, market scanning, and currency display need no API key.
+
+AI companion uses Cloudflare Workers AI through its OpenAI-compatible REST endpoint from this Node app:
+
+```dotenv
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_API_TOKEN=
+CLOUDFLARE_AI_MODEL=@cf/openai/gpt-oss-120b
+AI_REVIEW_INTERVAL_MS=300000
+```
+
+Without Cloudflare credentials, companion provides deterministic local status answers. On-demand questions run immediately. Proactive review runs every five minutes while Trading Session runs.
+
+Optional Binance Spot Testnet execution:
+
+```dotenv
+BINANCE_EXECUTION_MODE=testnet
+BINANCE_API_KEY=
+BINANCE_API_SECRET=
+```
+
+Use Spot Testnet keys only. App contains no mainnet execution mode.
+
+## Verify
+
+```powershell
+npm test
+npm run check
+npm run build
+```
+
+## Architecture
+
+Client features use Bulletproof React grouping under `src/features`. Server modules use domain → application → port → adapter boundaries under `src/server/modules`.
+
+```text
+Trading UI -> HTTP API -> Trading application -> domain
+                                      |-> Binance market data
+                                      |-> paper / Spot Testnet execution
+
+Companion UI -> HTTP API -> Companion application -> LangGraph
+                                                `-> Cloudflare Workers AI
+
+Payout application -> provider translator -> wallet port
+                                          `-> disabled runtime adapter
+```
+
+Canonical language lives in `CONTEXT.md`; decisions live in `docs/adr`; detailed boundaries live in `docs/architecture.md`.
+
+## Data and implementation references
+
+- [Binance volatility bot reference](https://github.com/CyberPunkMetalHead/Binance-volatility-trading-bot)
+- [Binance Spot market-data endpoints](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)
+- [Binance Spot Testnet](https://developers.binance.com/docs/binance-spot-api-docs/faqs/testnet)
+- [Cloudflare OpenAI-compatible API](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/)
+- [Cloudflare GPT-OSS-120B](https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/)
+- [LangGraph tools](https://docs.langchain.com/oss/javascript/langgraph/workflows-agents)
+- [Astro React integration](https://docs.astro.build/en/guides/integrations-guide/react/)
+- [Frankfurter currency API](https://frankfurter.dev/)
+
+## Safety
+
+Educational software, not investment advice. Automated trading can lose money. Validate strategy with paper execution, then Spot Testnet. Never reuse mainnet credentials.

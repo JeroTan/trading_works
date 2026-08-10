@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { z } from 'zod';
 
 import { getTradingRuntime } from '@/server/bootstrap/trading-runtime';
+import { getCompanionRuntime } from '@/server/bootstrap/companion-runtime';
 import { errorMessage, json, problem } from '@/server/http/responses';
 
 const controlSchema = z.object({ action: z.enum(['start', 'pause']) }).strict();
@@ -12,6 +13,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (!parsed.success) return problem('Action must be start or pause.');
     const engine = getTradingRuntime().engine;
     const snapshot = parsed.data.action === 'start' ? await engine.start() : engine.pause();
+    if (parsed.data.action === 'start') getCompanionRuntime().ensureStarted();
     return json(snapshot);
   } catch (error) {
     return problem(errorMessage(error), 500);
