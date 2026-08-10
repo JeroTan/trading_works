@@ -2,7 +2,7 @@ import type { AccountObservationState } from './account-observation-service';
 
 interface MainnetLiveStartInput {
   account: AccountObservationState;
-  orderSize: number;
+  entryOrderSize: number;
   freshProcess: boolean;
   trackedPositionCount: number;
 }
@@ -39,10 +39,13 @@ export function assessMainnetLiveStart(input: MainnetLiveStartInput): MainnetLiv
       reason: `Durable Position count (${input.trackedPositionCount}) does not match Binance Spot holdings (${input.account.nonUsdtSpotAssetCount}). Reconcile holdings before new entries.`,
     };
   }
-  if (input.account.spotAvailableUsdt < input.orderSize) {
+  if (!(input.entryOrderSize > 0)) {
+    return { ok: false, reason: 'Planned live Order Amount must be greater than zero.' };
+  }
+  if (input.account.spotAvailableUsdt < input.entryOrderSize) {
     return {
       ok: false,
-      reason: `Live trading needs at least ${input.orderSize.toFixed(2)} free Spot USDT; available: ${input.account.spotAvailableUsdt.toFixed(8)} USDT.`,
+      reason: `Live trading needs at least ${input.entryOrderSize.toFixed(2)} free Spot USDT; available: ${input.account.spotAvailableUsdt.toFixed(8)} USDT.`,
     };
   }
   return { ok: true, cashBalance: input.account.spotAvailableUsdt };

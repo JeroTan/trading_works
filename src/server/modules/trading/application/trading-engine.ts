@@ -14,6 +14,7 @@ import {
   hasReachedLossLimit,
   validateTradingConfiguration,
 } from '../domain/trading-policy';
+import { calculateEntryOrderSize } from '@/shared/domain/entry-sizing';
 import type { ExecutionPort } from '../ports/execution';
 import type { MarketDataPort, MarketQuote } from '../ports/market-data';
 import type { SchedulerPort } from '../ports/scheduler';
@@ -94,7 +95,7 @@ class InMemoryTradingEngine implements TradingEngine {
     }
     const restored = this.stateRepository?.loadTradingState(this.executionMode);
     if (restored) {
-      this.configuration = validateTradingConfiguration(restored.configuration);
+      this.configuration = validateTradingConfiguration({ ...defaultTradingConfiguration, ...restored.configuration });
       if (this.riskCeilings) {
         this.configuration = {
           ...this.configuration,
@@ -345,12 +346,13 @@ class InMemoryTradingEngine implements TradingEngine {
       .slice(0, Math.max(0, capacity));
 
     for (const quote of candidates) {
+      const entryOrderSize = calculateEntryOrderSize(this.configuration, this.cashBalance);
       if (this.status !== 'running') break;
-      if (this.cashBalance < this.configuration.orderSize) break;
+      if (entryOrderSize <= 0 || this.cashBalance < entryOrderSize) break;
       const fill = await this.execution.placeOrder({
         side: 'buy',
         symbol: quote.symbol,
-        quoteAmount: this.configuration.orderSize,
+        quoteAmount: entryOrderSize,
         referencePrice: quote.price,
       });
       await this.applyBuyFill(fill);

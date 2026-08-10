@@ -47,6 +47,9 @@ export function advanceTrailingStop(
 const roundPercent = (value: number) => Math.round(value * 100) / 100;
 
 export function validateTradingConfiguration(configuration: TradingConfiguration): TradingConfiguration {
+  if (configuration.positionSizingMode !== 'fixed' && configuration.positionSizingMode !== 'dynamic') {
+    throw new Error('positionSizingMode must be fixed or dynamic.');
+  }
   const ranges: Array<[keyof TradingConfiguration, number, number]> = [
     ['lossLimitPercent', 0.5, 50],
     ['orderSize', 10, 100_000],

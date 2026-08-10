@@ -1,18 +1,29 @@
-import { AlertTriangle, LoaderCircle, LockKeyhole, Pause, Play } from 'lucide-react';
+import { AlertTriangle, Banknote, LoaderCircle, LockKeyhole, Pause, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import type { TradingSnapshot } from '../types';
+import type { DisplayCurrency } from '@/features/display-currency/display-currency';
+import { calculateEntryOrderSize } from '@/shared/domain/entry-sizing';
+
+import type { TradingConfiguration, TradingSnapshot } from '../types';
 
 interface SessionControlsProps {
   snapshot: TradingSnapshot;
   pending: boolean;
+  displayCurrency: DisplayCurrency;
+  displayRate: number | null;
   onControl: (action: 'start' | 'pause') => Promise<void>;
-  onLossLimit: (lossLimitPercent: number) => Promise<void>;
+  onConfiguration: (configuration: Partial<TradingConfiguration>) => Promise<void>;
 }
 
-export function SessionControls({ snapshot, pending, onControl, onLossLimit }: SessionControlsProps) {
+export function SessionControls({ snapshot, pending, displayCurrency, displayRate, onControl, onConfiguration }: SessionControlsProps) {
   const [lossLimit, setLossLimit] = useState(String(snapshot.configuration.lossLimitPercent));
+  const effectiveOrderSize = calculateEntryOrderSize(snapshot.configuration, snapshot.cashBalance);
+  const displayedOrderSize = displayRate === null ? null : effectiveOrderSize * displayRate;
+  const [tradeAmount, setTradeAmount] = useState(displayedOrderSize === null ? '' : displayedOrderSize.toFixed(2));
   useEffect(() => setLossLimit(String(snapshot.configuration.lossLimitPercent)), [snapshot.configuration.lossLimitPercent]);
+  useEffect(() => {
+    setTradeAmount(displayedOrderSize === null ? '' : displayedOrderSize.toFixed(2));
+  }, [displayedOrderSize]);
 
   const running = snapshot.status === 'running';
   const mainnetReadOnly = snapshot.executionMode === 'mainnet-readonly';
@@ -22,10 +33,21 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
   const saveLossLimit = () => {
     const next = Number(lossLimit);
     if (Number.isFinite(next) && next >= 0.5 && next <= 50 && next !== snapshot.configuration.lossLimitPercent) {
-      void onLossLimit(next);
+      void onConfiguration({ lossLimitPercent: next });
     } else {
       setLossLimit(String(snapshot.configuration.lossLimitPercent));
     }
+  };
+  const saveTradeAmount = () => {
+    const displayValue = Number(tradeAmount);
+    if (snapshot.configuration.positionSizingMode === 'fixed' && displayRate !== null && Number.isFinite(displayValue)) {
+      const orderSize = Math.round((displayValue / displayRate) * 100) / 100;
+      if (orderSize >= 10 && orderSize <= 100_000 && orderSize !== snapshot.configuration.orderSize) {
+        void onConfiguration({ orderSize });
+        return;
+      }
+    }
+    setTradeAmount(displayedOrderSize === null ? '' : displayedOrderSize.toFixed(2));
   };
   const handleControl = () => {
     if (mainnetLive && !running) {
@@ -79,7 +101,7 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
         </p>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end sm:justify-end">
         {mainnetReadOnly ? (
           <button
             type="button"
@@ -91,6 +113,54 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
           </button>
         ) : (
           <>
+            <fieldset disabled={pending} className="min-w-40">
+              <legend className="mb-1.5 text-xs font-semibold text-ink-muted">Position size</legend>
+              <div className="grid min-h-12 grid-cols-2 rounded-xl border border-line bg-app-bg p-1">
+                {(['fixed', 'dynamic'] as const).map((mode) => (
+                  <label key={mode} className="cursor-pointer">
+                    <input
+                      type="radio"
+                      name="position-sizing-mode"
+                      value={mode}
+                      checked={snapshot.configuration.positionSizingMode === mode}
+                      onChange={() => void onConfiguration({ positionSizingMode: mode })}
+                      className="peer sr-only"
+                    />
+                    <span className="grid min-h-10 place-items-center rounded-lg px-3 text-xs font-semibold capitalize text-ink-muted transition-colors peer-checked:bg-surface-soft peer-checked:text-ink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-brand">
+                      {mode}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label className="block min-w-40">
+              <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
+                <Banknote aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
+                Trade amount
+              </span>
+              <span className={`flex min-h-12 items-center rounded-xl border border-line bg-app-bg px-3 focus-within:border-brand ${snapshot.configuration.positionSizingMode === 'dynamic' ? 'opacity-75' : ''}`}>
+                <input
+                  value={tradeAmount}
+                  onChange={(event) => setTradeAmount(event.target.value)}
+                  onBlur={saveTradeAmount}
+                  onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+                  type="number"
+                  inputMode="decimal"
+                  min={displayRate === null ? undefined : 10 * displayRate}
+                  step="0.01"
+                  readOnly={snapshot.configuration.positionSizingMode === 'dynamic'}
+                  disabled={pending || displayRate === null}
+                  aria-describedby="trade-amount-help"
+                  className="w-full min-w-0 bg-transparent text-right font-mono text-sm text-ink outline-none disabled:cursor-not-allowed"
+                />
+                <span className="ml-1 text-sm text-ink-muted">{displayCurrency}</span>
+              </span>
+              <span id="trade-amount-help" className="sr-only">
+                {snapshot.configuration.positionSizingMode === 'dynamic'
+                  ? `One third of current cash, capped at ${snapshot.configuration.orderSize.toFixed(2)} USDT.`
+                  : `Stored and executed as ${snapshot.configuration.orderSize.toFixed(2)} USDT.`}
+              </span>
+            </label>
             <label className="block min-w-36">
               <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
                 <AlertTriangle aria-hidden="true" className="size-3.5" strokeWidth={1.8} />

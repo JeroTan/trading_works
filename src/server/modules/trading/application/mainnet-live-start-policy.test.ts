@@ -7,7 +7,7 @@ describe('assessMainnetLiveStart', () => {
   it('returns free Spot USDT when production safeguards and capital are ready', () => {
     expect(assessMainnetLiveStart({
       account: connectedAccount(),
-      orderSize: 10,
+      entryOrderSize: 10,
       freshProcess: true,
       trackedPositionCount: 0,
     })).toEqual({ ok: true, cashBalance: 25 });
@@ -22,14 +22,14 @@ describe('assessMainnetLiveStart', () => {
         withdrawalsEnabled: false,
         transfersEnabled: false,
       } }),
-      orderSize: 10,
+      entryOrderSize: 10,
       freshProcess: true,
       trackedPositionCount: 0,
     })).toEqual({ ok: false, reason: 'Enable Binance trusted-IP restriction before live trading.' });
 
     expect(assessMainnetLiveStart({
       account: connectedAccount({ spotUsdt: 5, spotAvailableUsdt: 5, totalUsdt: 5 }),
-      orderSize: 10,
+      entryOrderSize: 10,
       freshProcess: true,
       trackedPositionCount: 0,
     })).toEqual({ ok: false, reason: 'Live trading needs at least 10.00 free Spot USDT; available: 5.00000000 USDT.' });
@@ -38,7 +38,7 @@ describe('assessMainnetLiveStart', () => {
   it('blocks fresh process when Spot contains untracked crypto assets', () => {
     expect(assessMainnetLiveStart({
       account: connectedAccount({ nonUsdtSpotAssetCount: 2 }),
-      orderSize: 10,
+      entryOrderSize: 10,
       freshProcess: true,
       trackedPositionCount: 0,
     })).toEqual({
@@ -50,7 +50,7 @@ describe('assessMainnetLiveStart', () => {
   it('blocks restart when durable Positions do not match Spot holdings', () => {
     expect(assessMainnetLiveStart({
       account: connectedAccount({ nonUsdtSpotAssetCount: 2 }),
-      orderSize: 10,
+      entryOrderSize: 10,
       freshProcess: false,
       trackedPositionCount: 1,
     })).toEqual({

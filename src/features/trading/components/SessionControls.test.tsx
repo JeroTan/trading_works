@@ -67,8 +67,10 @@ describe('SessionControls', () => {
       <SessionControls
         snapshot={snapshot({ status: 'running' })}
         pending={false}
+        displayCurrency="USDT"
+        displayRate={1}
         onControl={onControl}
-        onLossLimit={vi.fn(async () => undefined)}
+        onConfiguration={vi.fn(async () => undefined)}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Pause trading' }));
@@ -76,18 +78,49 @@ describe('SessionControls', () => {
   });
 
   it('commits a valid Loss Limit and restores invalid input', () => {
-    const onLossLimit = vi.fn(async () => undefined);
-    renderControls({ onLossLimit });
+    const onConfiguration = vi.fn(async () => undefined);
+    renderControls({ onConfiguration });
     const input = screen.getByRole('spinbutton', { name: /Loss Limit/i }) as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: '0.4' } });
     fireEvent.blur(input);
-    expect(onLossLimit).not.toHaveBeenCalled();
+    expect(onConfiguration).not.toHaveBeenCalled();
     expect(input.value).toBe('5');
 
     fireEvent.change(input, { target: { value: '10' } });
     fireEvent.blur(input);
-    expect(onLossLimit).toHaveBeenCalledWith(10);
+    expect(onConfiguration).toHaveBeenCalledWith({ lossLimitPercent: 10 });
+  });
+
+  it('edits Fixed Trade amount in selected display currency and stores USDT', () => {
+    const onConfiguration = vi.fn(async () => undefined);
+    renderControls({ displayCurrency: 'PHP', displayRate: 60, onConfiguration });
+    const input = screen.getByRole('spinbutton', { name: /Trade amount/i }) as HTMLInputElement;
+
+    expect(input.value).toBe('6000.00');
+    fireEvent.change(input, { target: { value: '7200' } });
+    fireEvent.blur(input);
+
+    expect(onConfiguration).toHaveBeenCalledWith({ orderSize: 120 });
+  });
+
+  it('shows Dynamic Trade amount as one third of cash under Fixed ceiling', () => {
+    const onConfiguration = vi.fn(async () => undefined);
+    renderControls({
+      snapshot: snapshot({
+        cashBalance: 20.56,
+        configuration: { ...snapshot().configuration, positionSizingMode: 'dynamic', orderSize: 10 },
+      }),
+      displayCurrency: 'PHP',
+      displayRate: 60,
+      onConfiguration,
+    });
+    const input = screen.getByRole('spinbutton', { name: /Trade amount/i }) as HTMLInputElement;
+
+    expect(input.value).toBe('411.00');
+    expect(input.readOnly).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: 'fixed' }));
+    expect(onConfiguration).toHaveBeenCalledWith({ positionSizingMode: 'fixed' });
   });
 
   it('blocks a new session while halted Positions remain in close-only retry', () => {
@@ -123,8 +156,10 @@ function renderControls(overrides: Partial<Parameters<typeof SessionControls>[0]
     <SessionControls
       snapshot={snapshot()}
       pending={false}
+      displayCurrency="USDT"
+      displayRate={1}
       onControl={vi.fn(async () => undefined)}
-      onLossLimit={vi.fn(async () => undefined)}
+      onConfiguration={vi.fn(async () => undefined)}
       {...overrides}
     />,
   );
@@ -146,6 +181,7 @@ function snapshot(overrides: Partial<TradingSnapshot> = {}): TradingSnapshot {
       autoUniverse: true,
       watchlist: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
       payoutDestination: 'binance',
+      positionSizingMode: 'fixed',
       orderSize: 100,
       momentumTriggerPercent: 3,
       lookbackMinutes: 5,

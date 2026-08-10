@@ -1,6 +1,7 @@
 export type TradingStatus = 'paused' | 'running' | 'halted';
 export type ExecutionMode = 'paper' | 'testnet' | 'mainnet-readonly' | 'mainnet-live';
 export type PayoutDestination = 'binance' | 'maya' | 'gcash' | 'card';
+export type PositionSizingMode = 'fixed' | 'dynamic';
 export type CandleInterval = '1m' | '5m' | '15m' | '1h';
 
 export interface AccountSafeguards {
@@ -42,6 +43,7 @@ export interface TradingConfiguration {
   autoUniverse: boolean;
   watchlist: string[];
   payoutDestination: PayoutDestination;
+  positionSizingMode: PositionSizingMode;
   orderSize: number;
   momentumTriggerPercent: number;
   lookbackMinutes: number;

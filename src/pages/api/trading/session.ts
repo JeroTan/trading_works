@@ -11,6 +11,7 @@ const configurationSchema = z
     autoUniverse: z.boolean().optional(),
     watchlist: z.array(z.string().trim().regex(/^[A-Za-z0-9]{1,16}USDT$/i)).max(20).optional(),
     payoutDestination: z.enum(['binance', 'maya', 'gcash', 'card']).optional(),
+    positionSizingMode: z.enum(['fixed', 'dynamic']).optional(),
     orderSize: z.number().min(10).max(100_000).optional(),
     momentumTriggerPercent: z.number().min(0.1).max(100).optional(),
     lookbackMinutes: z.number().int().min(1).max(60).optional(),
