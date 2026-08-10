@@ -33,28 +33,28 @@ export function PriceChart({ symbol, interval, candles, quote, onInterval }: Pri
       autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: '#778697',
+        textColor: '#94a3b8',
         fontFamily: 'Inter, Segoe UI, sans-serif',
       },
       grid: {
-        vertLines: { color: 'rgba(55, 70, 90, 0.22)' },
-        horzLines: { color: 'rgba(55, 70, 90, 0.22)' },
+        vertLines: { color: 'rgba(51, 65, 85, 0.22)' },
+        horzLines: { color: 'rgba(51, 65, 85, 0.22)' },
       },
-      rightPriceScale: { borderColor: '#253140' },
-      timeScale: { borderColor: '#253140', timeVisible: true, secondsVisible: false },
+      rightPriceScale: { borderColor: '#334155' },
+      timeScale: { borderColor: '#334155', timeVisible: true, secondsVisible: false },
       crosshair: {
-        vertLine: { color: '#778697', labelBackgroundColor: '#253140' },
-        horzLine: { color: '#778697', labelBackgroundColor: '#253140' },
+        vertLine: { color: '#94a3b8', labelBackgroundColor: '#334155' },
+        horzLine: { color: '#94a3b8', labelBackgroundColor: '#334155' },
       },
     });
     const series = chart.addSeries(CandlestickSeries, {
-      upColor: '#62d6a6',
-      downColor: '#ff7b7b',
-      borderUpColor: '#62d6a6',
-      borderDownColor: '#ff7b7b',
-      wickUpColor: '#62d6a6',
-      wickDownColor: '#ff7b7b',
-      priceLineColor: '#b6f36b',
+      upColor: '#22c55e',
+      downColor: '#ef4444',
+      borderUpColor: '#22c55e',
+      borderDownColor: '#ef4444',
+      wickUpColor: '#22c55e',
+      wickDownColor: '#ef4444',
+      priceLineColor: '#22c55e',
     });
     chartRef.current = chart;
     seriesRef.current = series;

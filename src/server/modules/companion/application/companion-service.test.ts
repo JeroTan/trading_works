@@ -18,6 +18,32 @@ describe('CompanionService', () => {
     expect(answer.content).toContain('3% Stop Loss');
     expect(answer.content).toContain('not investment advice');
   });
+
+  it('explains close-only retry instead of recommending restart after a halt', async () => {
+    const service = createCompanionService({
+      getSnapshot: () => ({
+        ...snapshotFixture,
+        status: 'halted',
+        haltReason: 'Loss Limit reached (5.00%).',
+        positions: [{
+          symbol: 'BTCUSDT',
+          entryPrice: 100,
+          currentPrice: 94,
+          baseQuantity: 1,
+          quoteAmount: 100,
+          openedAt: '2026-08-10T07:00:00.000Z',
+          unrealizedPnl: -6,
+          unrealizedPnlPercent: -6,
+        }],
+      }),
+      agent: null,
+    });
+
+    const answer = await service.ask({ message: 'Why is it not trading?', history: [] });
+
+    expect(answer.content).toContain('still closing');
+    expect(answer.content).toContain('cannot start yet');
+  });
 });
 
 const snapshotFixture: TradingSnapshot = {

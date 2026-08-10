@@ -1,6 +1,6 @@
 import { ChevronDown, Coins, Landmark, SlidersHorizontal, WandSparkles } from 'lucide-react';
 
-import type { PayoutDestination, TradingConfiguration } from '@/server/modules/trading/domain/trading-session';
+import type { PayoutDestination, TradingConfiguration } from '../types';
 
 const availableMarkets = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'ADAUSDT'];
 
@@ -34,7 +34,7 @@ export function StrategyPanel({ configuration, pending, onUpdate }: StrategyPane
         <label className="flex min-h-11 items-center gap-3 rounded-xl border border-line bg-app-bg px-3">
           <span className="text-right">
             <span className="block text-xs font-semibold">Auto-pick coins</span>
-            <span className="block text-[0.68rem] text-ink-faint">Eligible markets</span>
+            <span className="block text-[0.68rem] text-ink-faint">12 liquid markets</span>
           </span>
           <input
             type="checkbox"

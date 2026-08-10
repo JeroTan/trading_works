@@ -24,4 +24,5 @@ export interface OrderFill {
 
 export interface ExecutionPort {
   placeOrder(request: OrderRequest): Promise<OrderFill>;
+  reconcilePending?(): Promise<OrderFill[]>;
 }

@@ -8,6 +8,7 @@ interface BinanceTestnetExecutionOptions {
   fetch?: typeof fetch;
   baseUrl?: string;
   now?: () => Date;
+  createClientOrderId?: () => string;
 }
 
 interface BinanceOrderResponse {
@@ -18,7 +19,17 @@ interface BinanceOrderResponse {
   executedQty: string;
   cummulativeQuoteQty: string;
   fills?: Array<{ price: string; qty: string }>;
+  time?: number;
+  updateTime?: number;
 }
+
+interface PendingOrder {
+  clientOrderId: string;
+  request: OrderRequest;
+  createdAtMs: number;
+}
+
+const RECONCILIATION_GRACE_MS = 30_000;
 
 export class BinanceTestnetExecutionAdapter implements ExecutionPort {
   private readonly apiKey: string;
@@ -26,6 +37,8 @@ export class BinanceTestnetExecutionAdapter implements ExecutionPort {
   private readonly fetcher: typeof fetch;
   private readonly baseUrl: string;
   private readonly now: () => Date;
+  private readonly createClientOrderId: () => string;
+  private readonly pendingOrders = new Map<string, PendingOrder>();
 
   constructor(options: BinanceTestnetExecutionOptions) {
     if (!options.apiKey || !options.apiSecret) throw new Error('Binance Spot Testnet credentials are required.');
@@ -34,14 +47,32 @@ export class BinanceTestnetExecutionAdapter implements ExecutionPort {
     this.fetcher = options.fetch ?? fetch;
     this.baseUrl = options.baseUrl ?? 'https://testnet.binance.vision';
     this.now = options.now ?? (() => new Date());
+    this.createClientOrderId = options.createClientOrderId ?? (() => `tw-${crypto.randomUUID().replaceAll('-', '').slice(0, 28)}`);
   }
 
   async placeOrder(request: OrderRequest): Promise<OrderFill> {
+    const pendingKey = `${request.side}:${request.symbol.toUpperCase()}`;
+    const pending = this.pendingOrders.get(pendingKey);
+    if (pending) {
+      const reconciled = await this.findOrder(pending);
+      if (reconciled) {
+        const fill = orderToFill(reconciled, pending.request);
+        this.pendingOrders.delete(pendingKey);
+        return fill;
+      }
+      if (!this.canSettleMissing(pending)) {
+        throw new Error('Binance Spot Testnet order outcome remains unknown during reconciliation grace.');
+      }
+      this.pendingOrders.delete(pendingKey);
+    }
+
+    const clientOrderId = this.createClientOrderId();
     const parameters = new URLSearchParams({
       symbol: request.symbol.toUpperCase(),
       side: request.side.toUpperCase(),
       type: 'MARKET',
       newOrderRespType: 'FULL',
+      newClientOrderId: clientOrderId,
       recvWindow: '5000',
       timestamp: String(this.now().getTime()),
     });
@@ -50,36 +81,112 @@ export class BinanceTestnetExecutionAdapter implements ExecutionPort {
 
     const signature = createHmac('sha256', this.apiSecret).update(parameters.toString()).digest('hex');
     parameters.set('signature', signature);
-    const response = await this.fetcher(`${this.baseUrl}/api/v3/order`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'X-MBX-APIKEY': this.apiKey,
-      },
-      body: parameters,
-      signal: AbortSignal.timeout(10_000),
-    });
+    const pendingOrder = { clientOrderId, request, createdAtMs: this.now().getTime() };
+    this.pendingOrders.set(pendingKey, pendingOrder);
+    let response: Response;
+    try {
+      response = await this.fetcher(`${this.baseUrl}/api/v3/order`, {
+        method: 'POST',
+        headers: this.headers(),
+        body: parameters,
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (error) {
+      const reconciled = await this.findOrder(pendingOrder);
+      if (reconciled) {
+        const fill = orderToFill(reconciled, request);
+        this.pendingOrders.delete(pendingKey);
+        return fill;
+      }
+      throw new Error(`Binance Spot Testnet order outcome is unknown; it will be reconciled before retry. ${errorMessage(error)}`);
+    }
     if (!response.ok) {
       const body = await response.text();
+      if (response.status >= 500) {
+        const reconciled = await this.findOrder(pendingOrder);
+        if (reconciled) {
+          const fill = orderToFill(reconciled, request);
+          this.pendingOrders.delete(pendingKey);
+          return fill;
+        }
+        throw new Error(`Binance Spot Testnet order outcome is unknown; it will be reconciled before retry. HTTP ${response.status}.`);
+      }
+      this.pendingOrders.delete(pendingKey);
       throw new Error(`Binance Spot Testnet order failed (${response.status}): ${body.slice(0, 200)}`);
     }
 
     const order = (await response.json()) as BinanceOrderResponse;
-    const baseQuantity = Number(order.executedQty);
-    const quoteAmount = Number(order.cummulativeQuoteQty);
-    const price = baseQuantity > 0 && quoteAmount > 0 ? quoteAmount / baseQuantity : request.referencePrice;
+    this.pendingOrders.delete(pendingKey);
+    return orderToFill(order, request);
+  }
+
+  async reconcilePending(): Promise<OrderFill[]> {
+    const fills: OrderFill[] = [];
+    for (const [pendingKey, pending] of this.pendingOrders) {
+      const order = await this.findOrder(pending);
+      if (!order) {
+        if (!this.canSettleMissing(pending)) {
+          throw new Error('Binance Spot Testnet order outcome remains unknown during reconciliation grace.');
+        }
+        this.pendingOrders.delete(pendingKey);
+        continue;
+      }
+      const fill = orderToFill(order, pending.request);
+      this.pendingOrders.delete(pendingKey);
+      fills.push(fill);
+    }
+    return fills;
+  }
+
+  private async findOrder(pending: PendingOrder): Promise<BinanceOrderResponse | null> {
+    const parameters = new URLSearchParams({
+      symbol: pending.request.symbol.toUpperCase(),
+      origClientOrderId: pending.clientOrderId,
+      recvWindow: '5000',
+      timestamp: String(this.now().getTime()),
+    });
+    const signature = createHmac('sha256', this.apiSecret).update(parameters.toString()).digest('hex');
+    parameters.set('signature', signature);
+    const response = await this.fetcher(`${this.baseUrl}/api/v3/order?${parameters}`, {
+      method: 'GET',
+      headers: this.headers(),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (response.ok) return (await response.json()) as BinanceOrderResponse;
+    const body = await response.text();
+    if (response.status === 400 && /"code"\s*:\s*-2013/.test(body)) return null;
+    throw new Error(`Binance Spot Testnet reconciliation failed (${response.status}): ${body.slice(0, 200)}`);
+  }
+
+  private canSettleMissing(pending: PendingOrder) {
+    return this.now().getTime() - pending.createdAtMs >= RECONCILIATION_GRACE_MS;
+  }
+
+  private headers() {
     return {
-      id: String(order.orderId),
-      side: order.side.toLowerCase() as OrderFill['side'],
-      symbol: order.symbol,
-      quoteAmount,
-      baseQuantity,
-      price,
-      filledAt: new Date(order.transactTime).toISOString(),
+      Accept: 'application/json',
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'X-MBX-APIKEY': this.apiKey,
     };
   }
 }
+
+function orderToFill(order: BinanceOrderResponse, request: OrderRequest): OrderFill {
+  const baseQuantity = Number(order.executedQty);
+  const quoteAmount = Number(order.cummulativeQuoteQty);
+  if (!(baseQuantity > 0) || !(quoteAmount > 0)) throw new Error(`Binance Spot Testnet order ${order.orderId} is not filled yet.`);
+  return {
+    id: String(order.orderId),
+    side: order.side.toLowerCase() as OrderFill['side'],
+    symbol: order.symbol,
+    quoteAmount,
+    baseQuantity,
+    price: quoteAmount / baseQuantity || request.referencePrice,
+    filledAt: new Date(order.transactTime ?? order.updateTime ?? order.time ?? Date.now()).toISOString(),
+  };
+}
+
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Unknown network error.';
 
 function trimDecimal(value: number) {
   return value.toFixed(8).replace(/\.?0+$/, '');

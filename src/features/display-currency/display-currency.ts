@@ -8,7 +8,7 @@ export const displayCurrencies: DisplayCurrency[] = ['USDT', 'USD', 'PHP'];
 
 export function useDisplayCurrency() {
   const [currency, setCurrencyState] = useState<DisplayCurrency>('USDT');
-  const [rates, setRates] = useState<Record<DisplayCurrency, number>>({ USDT: 1, USD: 1, PHP: 1 });
+  const [rates, setRates] = useState<Record<DisplayCurrency, number | null>>({ USDT: 1, USD: 1, PHP: null });
 
   useEffect(() => {
     const saved = localStorage.getItem(DISPLAY_CURRENCY_STORAGE);
@@ -17,7 +17,10 @@ export function useDisplayCurrency() {
     window.addEventListener(DISPLAY_CURRENCY_EVENT, onCurrency);
     void fetch('/api/currency/rates')
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error('Rates unavailable'))))
-      .then((payload: { rates: Record<DisplayCurrency, number> }) => setRates(payload.rates))
+      .then((payload: { rates: Record<DisplayCurrency, number> }) => {
+        if (!Number.isFinite(payload.rates.PHP) || payload.rates.PHP <= 0) throw new Error('Invalid PHP rate');
+        setRates(payload.rates);
+      })
       .catch(() => undefined);
     return () => window.removeEventListener(DISPLAY_CURRENCY_EVENT, onCurrency);
   }, []);
@@ -32,12 +35,14 @@ export function useDisplayCurrency() {
     if (currency === 'USDT') {
       return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2, ...options }).format(value)} USDT`;
     }
+    const rate = rates[currency];
+    if (rate === null) return `${currency} rate unavailable`;
     return new Intl.NumberFormat(currency === 'PHP' ? 'en-PH' : 'en-US', {
       style: 'currency',
       currency,
       maximumFractionDigits: 2,
       ...options,
-    }).format(value * rates[currency]);
+    }).format(value * rate);
   };
 
   return { currency, setCurrency, format };

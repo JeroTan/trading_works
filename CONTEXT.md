@@ -17,7 +17,7 @@ A simulated order filled against market data without reaching an exchange accoun
 _Avoid_: Fake order, demo order
 
 **Loss Limit**:
-The maximum permitted decrease from a Trading Session's starting equity; reaching it halts the whole Trading Session.
+The maximum permitted decrease from a Trading Session's starting equity; reaching it halts new entries and closes open Positions. Failed exits remain under close-only retry.
 _Avoid_: Losing threshold, stop loss
 
 **Stop Loss**:
@@ -29,7 +29,7 @@ The price increase from a Position's entry that triggers its profitable exit.
 _Avoid_: Income target
 
 **Auto Universe**:
-All eligible Binance USDT spot pairs considered by the Strategy, excluding fiat and leveraged tokens.
+An automatically selected set of the 12 most-liquid eligible Binance USDT spot pairs, excluding fiat, stable, and leveraged tokens.
 _Avoid_: All coins, auto coins
 
 **Watchlist**:

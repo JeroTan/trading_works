@@ -9,25 +9,36 @@ import type {
 const DEFAULT_BASE_URL = 'https://data-api.binance.vision';
 const EXCLUDED_BASE_ASSETS = new Set([
   'AUD',
+  'AEUR',
   'BIDR',
+  'BUSD',
   'BRL',
   'DAI',
   'EUR',
   'FDUSD',
   'GBP',
+  'GUSD',
+  'IDRT',
+  'LUSD',
   'NGN',
   'RUB',
   'BFUSD',
   'EURI',
   'PYUSD',
+  'RLUSD',
+  'SUSD',
   'TUSD',
   'TRY',
   'UAH',
   'USDC',
+  'USDD',
+  'USD0',
   'USD1',
   'USDE',
   'USDS',
   'USDP',
+  'USTC',
+  'WUSD',
   'XUSD',
   'ZAR',
 ]);
@@ -65,6 +76,7 @@ export class BinanceMarketDataAdapter implements MarketDataPort {
   async scanMarkets(request: MarketScanRequest): Promise<MarketQuote[]> {
     const tickers = await this.getMiniTickers();
     const tickerBySymbol = new Map(tickers.map((ticker) => [ticker.symbol, ticker]));
+    const heldSymbols = normalizeSymbols(request.includeSymbols ?? []);
     const universeSymbols =
       request.universe === 'auto'
         ? tickers
@@ -73,7 +85,7 @@ export class BinanceMarketDataAdapter implements MarketDataPort {
             .slice(0, this.maxAutoMarkets)
             .map((ticker) => ticker.symbol)
         : normalizeSymbols(request.universe);
-    const symbols = normalizeSymbols([...universeSymbols, ...(request.includeSymbols ?? [])]);
+    const symbols = normalizeSymbols([...heldSymbols, ...universeSymbols]);
 
     const results = await Promise.allSettled(
       symbols.map(async (symbol): Promise<MarketQuote> => {
@@ -93,7 +105,13 @@ export class BinanceMarketDataAdapter implements MarketDataPort {
       }),
     );
 
-    return results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+    const quotes = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+    const returnedSymbols = new Set(quotes.map((quote) => quote.symbol));
+    const missingHeldSymbols = heldSymbols.filter((symbol) => !returnedSymbols.has(symbol));
+    if (missingHeldSymbols.length) {
+      throw new Error(`Held-position market data unavailable: ${missingHeldSymbols.join(', ')}.`);
+    }
+    return quotes;
   }
 
   async getCandles(symbol: string, interval: CandleInterval, limit: number): Promise<Candle[]> {
