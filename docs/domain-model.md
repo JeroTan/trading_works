@@ -11,8 +11,8 @@ flowchart LR
   P --> X["Provider Translator"]
   X --> W["Disabled Wallet in MVP"]
   B["Binance Market Data"] --> T
-  T --> E["Paper or Spot Testnet Execution"]
-  A["Binance Mainnet Account"] -->|"read-only Account Observation"| T
+  T --> E["Paper, Testnet, or Mainnet Execution"]
+  A["Binance Mainnet Account"] -->|"Account Observation and Trading Capital"| T
 ```
 
 Canonical vocabulary lives in [CONTEXT-MAP.md](../CONTEXT-MAP.md). Architectural decisions live in [docs/adr](./adr).
@@ -28,7 +28,8 @@ Automated Trading is the core context. Trading Session is its consistency bounda
 | Position | Entity within session | One open exposure per symbol; exists only after confirmed buy fill | [`trading-session.ts`](../src/server/modules/trading/domain/trading-session.ts) |
 | Order / Order Fill | Execution values | Request is intent; fill is confirmed exchange or paper result | [`execution.ts`](../src/server/modules/trading/ports/execution.ts) |
 | Market Quote / Candle | Observation values | Immutable market observations used for scanning and display | [`market.ts`](../src/server/modules/trading/domain/market.ts) |
-| Account Observation | Observation value | Reports production Spot/Funding USDT and API safeguards; grants no Order or transfer capability | [`account-observation.ts`](../src/server/modules/trading/ports/account-observation.ts) |
+| Account Observation | Observation value | Reports production free/total Spot USDT, Funding USDT, other holdings, and API safeguards; grants no Order or transfer capability | [`account-observation.ts`](../src/server/modules/trading/ports/account-observation.ts) |
+| Trading Capital | Session value | Synchronizes free Spot USDT immediately before mainnet live Start | [`mainnet-live-start-policy.ts`](../src/server/modules/trading/application/mainnet-live-start-policy.ts) |
 | Loss Limit policy | Domain policy | Exact threshold halts entries; open Positions enter close-only retry until flat | [`trading-policy.ts`](../src/server/modules/trading/domain/trading-policy.ts) |
 
 Market data, execution, and scheduling are ports because providers and runtime mechanisms vary. Binance, paper execution, Spot Testnet, and Node scheduling are adapters—not domain objects.
@@ -79,12 +80,14 @@ Real providers are not wired. Runtime transfer remains disabled; an in-memory ad
 3. Cloudflare times out or Companion receives “buy BTC.” Trading continues independently; Companion has no action capability.
 4. Operator selects Maya and prepares realized profit. Payout translates canonical instruction, but disabled wallet rejects transfer in MVP.
 5. Spot Testnet returns an ambiguous order outcome. Session does not assume failure; reconciliation checks stable client order ID before later decisions.
-6. Operator selects mainnet read-only mode. App observes real Spot/Funding USDT and safeguards, but engine and execution adapter both reject every attempt to start or place Orders.
+6. Operator selects mainnet read-only mode. App observes real Spot/Funding USDT and safeguards, but engine and execution adapter reject every attempt to start or place Orders.
+7. Operator confirms mainnet live Start. App validates account safeguards and holdings, synchronizes free Spot USDT, then sends capped real MARKET Orders through Execution port.
+8. Node restarts while production Spot contains crypto. Fresh runtime refuses live Start because it cannot safely reconstruct those Positions.
 
 ## Deliberate future gaps
 
 - Multi-user identity and an authenticated Operator aggregate.
 - Durable Trading Session, Order, and Payout persistence.
-- Mainnet execution and explicit action authorization.
+- Durable mainnet Position and Order persistence across process restarts.
 - Real payout providers and settlement tracking.
 - Deposit and funding context.

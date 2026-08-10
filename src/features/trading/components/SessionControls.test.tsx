@@ -6,9 +6,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TradingSnapshot } from '../types';
 import { SessionControls } from './SessionControls';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('SessionControls', () => {
+  it('requires confirmation before starting real-money automation', () => {
+    const onControl = vi.fn(async () => undefined);
+    const confirmation = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    renderControls({ snapshot: snapshot({ executionMode: 'mainnet-live' }), onControl });
+
+    expect(screen.getByText('LIVE · REAL MONEY')).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Start live trading' });
+    fireEvent.click(button);
+    expect(onControl).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(confirmation).toHaveBeenCalledTimes(2);
+    expect(onControl).toHaveBeenCalledWith('start');
+  });
+
   it('shows production account as read-only and blocks Trading Session start', () => {
     renderControls({
       snapshot: snapshot({
@@ -18,8 +35,10 @@ describe('SessionControls', () => {
           environment: 'binance-mainnet',
           observedAt: '2026-08-10T08:00:00.000Z',
           spotUsdt: 0,
+          spotAvailableUsdt: 0,
           fundingUsdt: 12.3456789,
           totalUsdt: 12.3456789,
+          nonUsdtSpotAssetCount: 0,
           safeguards: {
             ipRestricted: true,
             readingEnabled: true,

@@ -3,6 +3,7 @@ import {
   BINANCE_API_KEY,
   BINANCE_API_SECRET,
   BINANCE_EXECUTION_MODE,
+  BINANCE_LIVE_MAX_ORDER_USDT,
   CLOUDFLARE_ACCOUNT_ID,
   CLOUDFLARE_AI_MODEL,
   CLOUDFLARE_API_TOKEN,
@@ -10,9 +11,10 @@ import {
 
 export interface RuntimeEnvironment {
   trading: {
-    executionMode: 'paper' | 'testnet' | 'mainnet-readonly';
+    executionMode: 'paper' | 'testnet' | 'mainnet-readonly' | 'mainnet-live';
     apiKey: string;
     apiSecret: string;
+    liveMaxOrderUsdt: number;
   };
   companion: {
     accountId: string;
@@ -28,6 +30,7 @@ export function readRuntimeEnvironment(): RuntimeEnvironment {
       executionMode: BINANCE_EXECUTION_MODE,
       apiKey: BINANCE_API_KEY?.trim() ?? '',
       apiSecret: BINANCE_API_SECRET?.trim() ?? '',
+      liveMaxOrderUsdt: BINANCE_LIVE_MAX_ORDER_USDT,
     },
     companion: {
       accountId: CLOUDFLARE_ACCOUNT_ID?.trim() ?? '',

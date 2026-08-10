@@ -18,6 +18,41 @@ describe('TradingEngine', () => {
     expect(engine.snapshot()).toMatchObject({ status: 'paused', cashBalance: 0, positions: [] });
   });
 
+  it('starts mainnet live from synchronized free Spot USDT instead of simulated Session Cash', async () => {
+    const execution = new RecordingExecution();
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 50_000, 4)]),
+      execution,
+      executionMode: 'mainnet-live',
+      initialBalance: 0,
+      now: fixedNow,
+    });
+    engine.configure({ orderSize: 10, maxOpenPositions: 1 });
+
+    engine.synchronizeCashBalance(20);
+    const result = await engine.start();
+
+    expect(execution.requests).toEqual([
+      { side: 'buy', symbol: 'BTCUSDT', quoteAmount: 10, referencePrice: 50_000 },
+    ]);
+    expect(result).toMatchObject({ executionMode: 'mainnet-live', cashBalance: 10 });
+  });
+
+  it('enforces server risk ceilings for mainnet live configuration', () => {
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([]),
+      execution: new RecordingExecution(),
+      executionMode: 'mainnet-live',
+      initialBalance: 0,
+      riskCeilings: { orderSize: 10, maxOpenPositions: 1, lossLimitPercent: 5 },
+    });
+
+    expect(engine.snapshot().configuration).toMatchObject({ orderSize: 10, maxOpenPositions: 1, lossLimitPercent: 5 });
+    expect(() => engine.configure({ orderSize: 10.01 })).toThrow('orderSize exceeds server risk ceiling of 10');
+    expect(() => engine.configure({ maxOpenPositions: 2 })).toThrow('maxOpenPositions exceeds server risk ceiling of 1');
+    expect(() => engine.configure({ lossLimitPercent: 5.5 })).toThrow('lossLimitPercent exceeds server risk ceiling of 5');
+  });
+
   it('opens a paper position when a market crosses the configured momentum trigger', async () => {
     const marketData = new StaticMarketData([
       quote('BTCUSDT', 64_000, 3.6),
@@ -526,7 +561,10 @@ class DeferredBuyExecution implements ExecutionPort {
 }
 
 class RecordingExecution implements ExecutionPort {
+  readonly requests: OrderRequest[] = [];
+
   async placeOrder(request: OrderRequest) {
+    this.requests.push(request);
     const baseQuantity = request.side === 'buy' ? request.quoteAmount / request.referencePrice : request.baseQuantity;
     return {
       id: 'paper-1',

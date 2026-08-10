@@ -10,8 +10,10 @@ export interface AccountObservation {
   environment: 'binance-mainnet';
   observedAt: string;
   spotUsdt: number;
+  spotAvailableUsdt: number;
   fundingUsdt: number;
   totalUsdt: number;
+  nonUsdtSpotAssetCount: number;
   safeguards: AccountSafeguards;
 }
 

@@ -1,13 +1,14 @@
 import { AlertCircle, CircleDollarSign, Landmark, ShieldCheck, WalletCards } from 'lucide-react';
 
-import type { AccountObservation } from '../types';
+import type { AccountObservation, ExecutionMode } from '../types';
 
 interface AccountSummaryProps {
   account: AccountObservation;
+  executionMode: ExecutionMode;
   formatDisplay: (value: number) => string;
 }
 
-export function AccountSummary({ account, formatDisplay }: AccountSummaryProps) {
+export function AccountSummary({ account, executionMode, formatDisplay }: AccountSummaryProps) {
   if (account.status === 'unavailable') {
     return (
       <section className="panel border-negative/35 p-4" role="alert" aria-labelledby="account-unavailable-heading">
@@ -24,8 +25,11 @@ export function AccountSummary({ account, formatDisplay }: AccountSummaryProps) 
   }
 
   const safe = account.safeguards.ipRestricted &&
+    account.safeguards.readingEnabled &&
     !account.safeguards.withdrawalsEnabled &&
     !account.safeguards.transfersEnabled;
+  const live = executionMode === 'mainnet-live';
+  const ready = safe && (!live || account.safeguards.spotTradingEnabled);
 
   return (
     <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Real Binance account summary">
@@ -35,14 +39,19 @@ export function AccountSummary({ account, formatDisplay }: AccountSummaryProps) 
         detail={formatUsdt(account.totalUsdt)}
         icon={CircleDollarSign}
       />
-      <AccountCard label="Spot wallet" value={formatUsdt(account.spotUsdt)} detail="Free + locked USDT" icon={Landmark} />
+      <AccountCard
+        label="Spot available"
+        value={formatUsdt(account.spotAvailableUsdt)}
+        detail={`${formatUsdt(account.spotUsdt)} total Spot`}
+        icon={Landmark}
+      />
       <AccountCard label="Funding wallet" value={formatUsdt(account.fundingUsdt)} detail="Not available to Spot orders" icon={WalletCards} />
       <AccountCard
         label="App mainnet mode"
-        value={safe ? 'Read only' : 'Review access'}
-        detail={safe ? 'Withdrawals off' : 'Check IP, withdrawals, and transfers'}
+        value={ready ? live ? 'Live enabled' : 'Read only' : 'Review access'}
+        detail={ready ? live ? 'Real Orders after Start' : 'Withdrawals off' : 'Check IP, reading, trading, withdrawals, and transfers'}
         icon={ShieldCheck}
-        tone={safe ? 'positive' : 'negative'}
+        tone={ready ? 'positive' : 'negative'}
       />
     </section>
   );

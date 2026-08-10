@@ -1,5 +1,5 @@
 export type TradingStatus = 'paused' | 'running' | 'halted';
-export type ExecutionMode = 'paper' | 'testnet' | 'mainnet-readonly';
+export type ExecutionMode = 'paper' | 'testnet' | 'mainnet-readonly' | 'mainnet-live';
 export type PayoutDestination = 'binance' | 'maya' | 'gcash' | 'card';
 export type CandleInterval = '1m' | '5m' | '15m' | '1h';
 
@@ -17,8 +17,10 @@ export type AccountObservation =
       environment: 'binance-mainnet';
       observedAt: string;
       spotUsdt: number;
+      spotAvailableUsdt: number;
       fundingUsdt: number;
       totalUsdt: number;
+      nonUsdtSpotAssetCount: number;
       safeguards: AccountSafeguards;
       error: null;
     }
@@ -27,8 +29,10 @@ export type AccountObservation =
       environment: 'binance-mainnet';
       observedAt: null;
       spotUsdt: null;
+      spotAvailableUsdt: null;
       fundingUsdt: null;
       totalUsdt: null;
+      nonUsdtSpotAssetCount: null;
       safeguards: null;
       error: string;
     };

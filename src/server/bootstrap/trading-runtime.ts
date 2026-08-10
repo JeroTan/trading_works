@@ -1,5 +1,6 @@
 import { BinanceMarketDataAdapter } from '@/server/modules/trading/adapters/binance-market-data';
 import { BinanceMainnetAccountAdapter } from '@/server/modules/trading/adapters/binance-mainnet-account';
+import { BinanceMainnetExecutionAdapter } from '@/server/modules/trading/adapters/binance-mainnet-execution';
 import { BinanceTestnetExecutionAdapter } from '@/server/modules/trading/adapters/binance-testnet-execution';
 import { MainnetReadOnlyExecutionAdapter } from '@/server/modules/trading/adapters/mainnet-readonly-execution';
 import { NodeScheduler } from '@/server/modules/trading/adapters/node-scheduler';
@@ -27,7 +28,7 @@ export function getTradingRuntime() {
 
 function createTradingRuntime(): TradingRuntime {
   const marketData = new BinanceMarketDataAdapter();
-  const { executionMode, apiKey, apiSecret } = readRuntimeEnvironment().trading;
+  const { executionMode, apiKey, apiSecret, liveMaxOrderUsdt } = readRuntimeEnvironment().trading;
   const execution =
     executionMode === 'testnet'
       ? new BinanceTestnetExecutionAdapter({
@@ -36,8 +37,14 @@ function createTradingRuntime(): TradingRuntime {
         })
       : executionMode === 'mainnet-readonly'
         ? new MainnetReadOnlyExecutionAdapter()
-        : new PaperExecutionAdapter();
-  const accountObservation = executionMode === 'mainnet-readonly'
+        : executionMode === 'mainnet-live'
+          ? new BinanceMainnetExecutionAdapter({
+              apiKey,
+              apiSecret,
+              maxBuyQuoteAmount: liveMaxOrderUsdt,
+            })
+          : new PaperExecutionAdapter();
+  const accountObservation = executionMode === 'mainnet-readonly' || executionMode === 'mainnet-live'
     ? createAccountObservationService(
         apiKey && apiSecret ? new BinanceMainnetAccountAdapter({ apiKey, apiSecret }) : null,
       )
@@ -46,7 +53,10 @@ function createTradingRuntime(): TradingRuntime {
     marketData,
     execution,
     executionMode,
-    initialBalance: executionMode === 'mainnet-readonly' ? 0 : undefined,
+    initialBalance: executionMode === 'mainnet-readonly' || executionMode === 'mainnet-live' ? 0 : undefined,
+    riskCeilings: executionMode === 'mainnet-live'
+      ? { orderSize: liveMaxOrderUsdt, maxOpenPositions: 1, lossLimitPercent: 5 }
+      : undefined,
     scheduler: new NodeScheduler(),
     cycleIntervalMs: 60_000,
   });

@@ -9,8 +9,10 @@ describe('AccountObservationService', () => {
         environment: 'binance-mainnet',
         observedAt: '2026-08-10T08:00:00.000Z',
         spotUsdt: 5,
+        spotAvailableUsdt: 4,
         fundingUsdt: 2,
         totalUsdt: 7,
+        nonUsdtSpotAssetCount: 0,
         safeguards: {
           ipRestricted: true,
           readingEnabled: true,
@@ -38,8 +40,10 @@ describe('AccountObservationService', () => {
       environment: 'binance-mainnet',
       observedAt: null,
       spotUsdt: null,
+      spotAvailableUsdt: null,
       fundingUsdt: null,
       totalUsdt: null,
+      nonUsdtSpotAssetCount: null,
       safeguards: null,
       error: 'Binance HTTP 401.',
     });

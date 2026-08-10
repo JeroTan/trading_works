@@ -7,8 +7,10 @@ export type AccountObservationState =
       environment: 'binance-mainnet';
       observedAt: null;
       spotUsdt: null;
+      spotAvailableUsdt: null;
       fundingUsdt: null;
       totalUsdt: null;
+      nonUsdtSpotAssetCount: null;
       safeguards: null;
       error: string;
     };
@@ -39,8 +41,10 @@ function unavailable(error: string): AccountObservationState {
     environment: 'binance-mainnet',
     observedAt: null,
     spotUsdt: null,
+    spotAvailableUsdt: null,
     fundingUsdt: null,
     totalUsdt: null,
+    nonUsdtSpotAssetCount: null,
     safeguards: null,
     error,
   };

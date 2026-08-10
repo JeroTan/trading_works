@@ -16,6 +16,7 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
 
   const running = snapshot.status === 'running';
   const mainnetReadOnly = snapshot.executionMode === 'mainnet-readonly';
+  const mainnetLive = snapshot.executionMode === 'mainnet-live';
   const mainnetConnected = mainnetReadOnly && snapshot.account?.status === 'connected';
   const closingAfterHalt = snapshot.status === 'halted' && snapshot.positions.length > 0;
   const saveLossLimit = () => {
@@ -26,6 +27,15 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
       setLossLimit(String(snapshot.configuration.lossLimitPercent));
     }
   };
+  const handleControl = () => {
+    if (mainnetLive && !running) {
+      const confirmed = window.confirm(
+        'Start LIVE Binance trading? Real Spot market orders can lose money. Withdrawals remain unused.',
+      );
+      if (!confirmed) return;
+    }
+    void onControl(running ? 'pause' : 'start');
+  };
 
   return (
     <section className="panel flex flex-col gap-4 p-4 lg:flex-row lg:items-center lg:justify-between" aria-labelledby="session-heading">
@@ -35,22 +45,26 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
             className={`size-2.5 rounded-full ${
               running || mainnetConnected
                 ? 'bg-positive shadow-[0_0_0_4px_rgb(98_214_166_/_0.12)]'
-                : snapshot.status === 'halted' || mainnetReadOnly ? 'bg-negative' : 'bg-ink-faint'
+                : snapshot.status === 'halted' || mainnetReadOnly || mainnetLive ? 'bg-negative' : 'bg-ink-faint'
             }`}
             aria-hidden="true"
           />
           <h1 id="session-heading" className="text-lg font-semibold tracking-tight">
             {mainnetReadOnly
               ? mainnetConnected ? 'Production account connected' : 'Production account unavailable'
+              : mainnetLive
+                ? running ? 'Live automation running' : 'Live automation paused'
               : running ? 'Automation running' : snapshot.status === 'halted' ? 'Session halted' : 'Automation paused'}
           </h1>
           <span className="rounded-full border border-line px-2 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-            {mainnetReadOnly ? 'MAINNET · READ ONLY' : snapshot.executionMode}
+            {mainnetReadOnly ? 'MAINNET · READ ONLY' : mainnetLive ? 'LIVE · REAL MONEY' : snapshot.executionMode}
           </span>
         </div>
         <p className="mt-1 max-w-2xl text-sm leading-6 text-ink-muted">
           {mainnetReadOnly
             ? 'Live Binance balances are visible. Production order execution is locked in this mode.'
+            : mainnetLive
+              ? 'Real Binance Spot market orders are enabled after confirmation. Loss Limit halts entries and exits tracked positions.'
             : closingAfterHalt
               ? `${snapshot.haltReason ?? 'Loss Limit reached.'} Retrying exits until all positions close.`
               : snapshot.haltReason ??
@@ -98,11 +112,13 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
             <button
               type="button"
               disabled={pending || closingAfterHalt}
-              onClick={() => void onControl(running ? 'pause' : 'start')}
+              onClick={handleControl}
               className={`flex min-h-12 min-w-40 items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold transition-colors duration-200 disabled:cursor-wait disabled:opacity-60 ${
                 running
                   ? 'border border-line-strong bg-surface-soft text-ink hover:border-negative hover:text-negative'
-                  : 'bg-brand text-app-bg hover:bg-brand-strong'
+                  : mainnetLive
+                    ? 'bg-negative text-white hover:brightness-110'
+                    : 'bg-brand text-app-bg hover:bg-brand-strong'
               }`}
             >
               {pending || closingAfterHalt ? (
@@ -112,7 +128,15 @@ export function SessionControls({ snapshot, pending, onControl, onLossLimit }: S
               ) : (
                 <Play aria-hidden="true" className="size-4 fill-current" />
               )}
-              {closingAfterHalt ? 'Closing positions…' : pending ? 'Updating…' : running ? 'Pause trading' : snapshot.status === 'halted' ? 'Start new session' : 'Start trading'}
+              {closingAfterHalt
+                ? 'Closing positions…'
+                : pending
+                  ? 'Updating…'
+                  : running
+                    ? 'Pause trading'
+                    : snapshot.status === 'halted'
+                      ? mainnetLive ? 'Start new live session' : 'Start new session'
+                      : mainnetLive ? 'Start live trading' : 'Start trading'}
             </button>
           </>
         )}

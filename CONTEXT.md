@@ -15,12 +15,16 @@ A continuous attempt to monitor eligible markets and place Orders until paused o
 _Avoid_: Bot process, trader, GraphTrade
 
 **Execution Mode**:
-The configured Order capability: simulated paper fills, Binance Spot Testnet fills, or mainnet read-only observation where Orders are prohibited.
+The configured Order capability: simulated paper fills, Binance Spot Testnet fills, mainnet read-only observation, or mainnet live Orders using real Spot funds.
 _Avoid_: Test mode, live mode
 
 **Account Observation**:
-A timestamped, read-only view of production Binance Spot and Funding USDT plus API safeguards. It never authorizes an Order or transfer.
+A timestamped view of production Binance free/total Spot USDT, Funding USDT, other Spot holdings, and API safeguards. It informs live readiness but never authorizes an Order or transfer.
 _Avoid_: Session balance, portfolio equity, execution balance
+
+**Trading Capital**:
+Free production Spot USDT synchronized into a mainnet live Trading Session immediately before Start.
+_Avoid_: Funding balance, wallet total, simulated cash
 
 **Paper Trade**:
 A simulated Order Fill produced from market data without reaching an exchange account.

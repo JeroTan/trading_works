@@ -4,7 +4,7 @@ import type { PayoutDestination } from '../../../shared/domain/payout-destinatio
 export type { PayoutDestination } from '../../../shared/domain/payout-destination';
 
 export type TradingStatus = 'paused' | 'running' | 'halted';
-export type ExecutionMode = 'paper' | 'testnet' | 'mainnet-readonly';
+export type ExecutionMode = 'paper' | 'testnet' | 'mainnet-readonly' | 'mainnet-live';
 
 export interface TradingConfiguration {
   lossLimitPercent: number;

@@ -25,11 +25,19 @@ interface TradingEngineDependencies {
   initialBalance?: number;
   scheduler?: SchedulerPort;
   cycleIntervalMs?: number;
+  riskCeilings?: TradingRiskCeilings;
+}
+
+interface TradingRiskCeilings {
+  orderSize: number;
+  maxOpenPositions: number;
+  lossLimitPercent: number;
 }
 
 export interface TradingEngine {
   start(): Promise<TradingSnapshot>;
   pause(): Promise<TradingSnapshot>;
+  synchronizeCashBalance(cashBalance: number): TradingSnapshot;
   configure(configuration: Partial<TradingConfiguration>): TradingSnapshot;
   snapshot(): TradingSnapshot;
   runCycle(): Promise<TradingSnapshot>;
@@ -46,6 +54,7 @@ class InMemoryTradingEngine implements TradingEngine {
   private readonly executionMode: ExecutionMode;
   private readonly scheduler?: SchedulerPort;
   private readonly cycleIntervalMs: number;
+  private readonly riskCeilings?: TradingRiskCeilings;
   private status: TradingStatus = 'paused';
   private cashBalance: number;
   private startingEquity: number;
@@ -68,6 +77,15 @@ class InMemoryTradingEngine implements TradingEngine {
     this.executionMode = dependencies.executionMode ?? 'paper';
     this.scheduler = dependencies.scheduler;
     this.cycleIntervalMs = dependencies.cycleIntervalMs ?? 60_000;
+    this.riskCeilings = dependencies.riskCeilings;
+    if (this.riskCeilings) {
+      this.configuration = {
+        ...this.configuration,
+        orderSize: Math.min(this.configuration.orderSize, this.riskCeilings.orderSize),
+        maxOpenPositions: Math.min(this.configuration.maxOpenPositions, this.riskCeilings.maxOpenPositions),
+        lossLimitPercent: Math.min(this.configuration.lossLimitPercent, this.riskCeilings.lossLimitPercent),
+      };
+    }
     this.cashBalance = dependencies.initialBalance ?? 1_000;
     this.startingEquity = this.cashBalance;
   }
@@ -78,6 +96,19 @@ class InMemoryTradingEngine implements TradingEngine {
 
   pause() {
     return this.enqueueControl(() => this.pauseTransition());
+  }
+
+  synchronizeCashBalance(cashBalance: number) {
+    if (this.executionMode !== 'mainnet-live') {
+      throw new Error('Cash synchronization is available only in mainnet live mode.');
+    }
+    if (this.status === 'running') throw new Error('Pause Trading Session before synchronizing live cash.');
+    if (!Number.isFinite(cashBalance) || cashBalance < 0) {
+      throw new Error('Live cash balance must be a non-negative number.');
+    }
+    this.cashBalance = roundMoney(cashBalance);
+    if (this.startedAt === null) this.startingEquity = this.cashBalance;
+    return this.snapshot();
   }
 
   private async startTransition() {
@@ -98,7 +129,7 @@ class InMemoryTradingEngine implements TradingEngine {
     }
     this.record(
       'session_started',
-      `${this.executionMode === 'paper' ? 'Paper' : 'Testnet'} trading ${startsNewSession ? 'started' : 'resumed'}.`,
+      `${executionModeLabel(this.executionMode)} trading ${startsNewSession ? 'started' : 'resumed'}.`,
     );
     const snapshot = await this.runCycle();
     if (this.status === 'running' || (this.status === 'halted' && this.positions.length > 0)) this.ensureSchedule();
@@ -129,8 +160,22 @@ class InMemoryTradingEngine implements TradingEngine {
   }
 
   configure(configuration: Partial<TradingConfiguration>) {
-    this.configuration = validateTradingConfiguration({ ...this.configuration, ...configuration });
+    const next = validateTradingConfiguration({ ...this.configuration, ...configuration });
+    this.enforceRiskCeilings(next);
+    this.configuration = next;
     return this.snapshot();
+  }
+
+  private enforceRiskCeilings(configuration: TradingConfiguration) {
+    if (!this.riskCeilings) return;
+    const ceilings: Array<[keyof TradingRiskCeilings, number]> = [
+      ['orderSize', this.riskCeilings.orderSize],
+      ['maxOpenPositions', this.riskCeilings.maxOpenPositions],
+      ['lossLimitPercent', this.riskCeilings.lossLimitPercent],
+    ];
+    for (const [key, ceiling] of ceilings) {
+      if (configuration[key] > ceiling) throw new Error(`${key} exceeds server risk ceiling of ${ceiling}.`);
+    }
   }
 
   async runCycle() {
@@ -374,3 +419,10 @@ const roundMoney = (value: number) => Math.round(value * 100) / 100;
 const roundPercent = (value: number) => Math.round(value * 100) / 100;
 const formatUsdt = (value: number) => `${roundMoney(value).toFixed(2)} USDT`;
 const formatSignedUsdt = (value: number) => `${value >= 0 ? '+' : ''}${roundMoney(value).toFixed(2)} USDT`;
+const executionModeLabel = (mode: ExecutionMode) => mode === 'paper'
+  ? 'Paper'
+  : mode === 'testnet'
+    ? 'Testnet'
+    : mode === 'mainnet-live'
+      ? 'Mainnet live'
+      : 'Mainnet read-only';

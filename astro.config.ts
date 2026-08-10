@@ -12,11 +12,18 @@ export default defineConfig({
       BINANCE_EXECUTION_MODE: envField.enum({
         context: 'server',
         access: 'secret',
-        values: ['paper', 'testnet', 'mainnet-readonly'],
+        values: ['paper', 'testnet', 'mainnet-readonly', 'mainnet-live'],
         default: 'paper',
       }),
       BINANCE_API_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
       BINANCE_API_SECRET: envField.string({ context: 'server', access: 'secret', optional: true }),
+      BINANCE_LIVE_MAX_ORDER_USDT: envField.number({
+        context: 'server',
+        access: 'public',
+        default: 10,
+        min: 10,
+        max: 1_000,
+      }),
       CLOUDFLARE_ACCOUNT_ID: envField.string({ context: 'server', access: 'secret', optional: true }),
       CLOUDFLARE_API_TOKEN: envField.string({ context: 'server', access: 'secret', optional: true }),
       CLOUDFLARE_AI_MODEL: envField.string({
