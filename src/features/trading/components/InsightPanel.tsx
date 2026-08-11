@@ -24,7 +24,7 @@ export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
             <span className="grid size-9 place-items-center rounded-lg bg-brand/10 text-brand" aria-hidden="true"><Sparkles className="size-4.5" strokeWidth={1.8} /></span>
             <div>
               <h2 className="text-sm font-semibold">AI market update</h2>
-              <p className="mt-0.5 text-xs text-ink-faint">Chat and prepare trade drafts</p>
+              <p className="mt-0.5 text-xs text-ink-faint">Chat with AI</p>
             </div>
           </div>
         </header>
@@ -34,7 +34,6 @@ export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
             {proactiveInsight ? 'Cloudflare AI' : 'Local summary'}
           </span>
           <InlineCompanion initialAnswer={insight} />
-          <p className="mt-3 text-xs leading-5 text-ink-faint">{status?.configured ? 'AI checks for important changes every five minutes while trading.' : 'AI turns on after Cloudflare account details are added.'} Drafts cannot place orders or change safety settings.</p>
         </div>
       </section>
 
