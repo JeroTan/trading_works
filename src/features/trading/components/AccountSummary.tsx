@@ -25,9 +25,9 @@ export function AccountSummary({
         <div className="flex items-start gap-3">
           <AlertCircle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-negative" strokeWidth={1.8} />
           <div>
-            <h2 id="account-unavailable-heading" className="text-sm font-semibold">Real Binance balance unavailable</h2>
+            <h2 id="account-unavailable-heading" className="text-sm font-semibold">Real Binance money could not be loaded</h2>
             <p className="mt-1 text-sm leading-6 text-ink-muted">{account.error}</p>
-            <p className="mt-1 text-xs leading-5 text-ink-faint">Check production API credentials and trusted IP. App retries automatically.</p>
+            <p className="mt-1 text-xs leading-5 text-ink-faint">Check Binance API key and allowed IP address. Real trading was not changed. App retries automatically.</p>
           </div>
         </div>
       </section>
@@ -39,22 +39,22 @@ export function AccountSummary({
   const portfolioValueUsdt = account.totalUsdt + managedPositionValueUsdt;
 
   return (
-    <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Real Binance account summary">
+    <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Your real Binance money">
       <AccountCard
-        label="Total portfolio value"
+        label="Your money now"
         value={formatDisplay(portfolioValueUsdt)}
-        detail={`Cash ${formatDisplay(account.totalUsdt)} · Positions ${formatDisplay(managedPositionValueUsdt)}`}
+        detail={`Cash ${formatDisplay(account.totalUsdt)} · Coins held ${formatDisplay(managedPositionValueUsdt)}`}
         icon={CircleDollarSign}
       />
       <AccountCard
-        label="Available USDT cash"
+        label="Money ready to trade"
         value={formatUsdt(account.spotAvailableUsdt)}
-        detail={`${formatUsdt(account.spotUsdt)} total Spot`}
+        detail={`${formatUsdt(account.spotUsdt)} total in trading wallet`}
         icon={Landmark}
       />
-      <AccountCard label="Funding wallet" value={formatUsdt(account.fundingUsdt)} detail="Not available to Spot orders" icon={WalletCards} />
+      <AccountCard label="Money outside trading wallet" value={formatUsdt(account.fundingUsdt)} detail="Cannot be used for automatic buys" icon={WalletCards} />
       <AccountCard
-        label="Session revenue"
+        label="Profit or loss since start"
         value={formatSignedMoney(sessionPnl, formatDisplay)}
         detail={formatRevenueDetail(returnPercent, startedAt)}
         icon={RevenueIcon}
@@ -78,7 +78,7 @@ function AccountCard({ label, value, detail, icon: Icon, tone, live }: AccountCa
   return (
     <article className="panel min-w-0 p-3 sm:p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-faint">{label}</p>
+        <p className="text-[0.68rem] font-semibold uppercase leading-4 tracking-[0.12em] text-ink-faint">{label}</p>
         <Icon aria-hidden="true" className="size-4 shrink-0 text-ink-faint" strokeWidth={1.7} />
       </div>
       <p aria-live={live ? 'polite' : undefined} className={`mt-2 truncate font-mono text-base font-semibold numbers sm:text-lg ${tone === 'positive' ? 'text-positive' : tone === 'negative' ? 'text-negative' : 'text-ink'}`}>
@@ -100,8 +100,8 @@ function formatSignedMoney(value: number, formatDisplay: (value: number) => stri
 }
 
 function formatRevenueDetail(returnPercent: number, startedAt: string | null) {
-  if (!startedAt) return 'Starts with Trading Session';
-  if (returnPercent > 0) return `Up +${returnPercent.toFixed(2)}% since start`;
-  if (returnPercent < 0) return `Down −${Math.abs(returnPercent).toFixed(2)}% since start`;
+  if (!startedAt) return 'Tracking starts with automatic trading';
+  if (returnPercent > 0) return `Profit: up +${returnPercent.toFixed(2)}% since start`;
+  if (returnPercent < 0) return `Loss: down −${Math.abs(returnPercent).toFixed(2)}% since start`;
   return 'No change since start';
 }

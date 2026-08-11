@@ -18,14 +18,14 @@ export const POST: APIRoute = async ({ request }) => {
     const engine = runtime.engine;
     const current = engine.snapshot();
     if (current.executionMode === 'mainnet-readonly') {
-      return problem('Production order execution is locked in mainnet read-only mode.', 409);
+      return problem('Automatic trading could not start because this app is read-only. No order was sent. Change server mode only if you intend to use real money.', 409);
     }
     if (parsed.data.action === 'start' && current.status === 'halted' && current.positions.length > 0) {
-      return problem('Loss Limit exits are still closing. New session cannot start yet.', 409);
+      return problem('Automatic trading could not start because safety sells are still closing held coins. No new buy was sent. Wait until every held coin is closed, then try again.', 409);
     }
     let account = await runtime.accountObservation?.observe() ?? null;
     if (parsed.data.action === 'start' && current.executionMode === 'mainnet-live') {
-      if (!account) return problem('Production Account Observation is unavailable.', 409);
+      if (!account) return problem('Real Binance money could not be checked. No order was sent. Check API access, then try again.', 409);
       const assessment = assessMainnetLiveStart({
         account,
         entryOrderSize: account.status === 'connected'
@@ -34,7 +34,7 @@ export const POST: APIRoute = async ({ request }) => {
         freshProcess: current.startedAt === null,
         trackedPositionCount: current.positions.length,
       });
-      if (!assessment.ok) return problem(assessment.reason, 409);
+      if (!assessment.ok) return problem(`${plainStartReason(assessment.reason)} No order was sent. Fix this item, then try again.`, 409);
       engine.synchronizeCashBalance(assessment.cashBalance);
     }
     const snapshot = parsed.data.action === 'start' ? await engine.start() : await engine.pause();
@@ -45,3 +45,19 @@ export const POST: APIRoute = async ({ request }) => {
     return problem(errorMessage(error), 500);
   }
 };
+
+function plainStartReason(reason: string) {
+  return reason
+    .replaceAll('Fresh live runtime', 'App startup')
+    .replaceAll('Durable Position count', 'Saved held-coin count')
+    .replaceAll('Binance Spot holdings', 'coins in Binance trading wallet')
+    .replaceAll('non-USDT Spot assets', 'non-USDT coins in Binance trading wallet')
+    .replaceAll('non-USDT Spot asset', 'non-USDT coin in Binance trading wallet')
+    .replaceAll('free Spot USDT', 'USDT ready to trade')
+    .replaceAll('Spot wallet', 'trading wallet')
+    .replaceAll('Spot USDT', 'USDT ready to trade')
+    .replaceAll('Spot trading permission', 'trading permission')
+    .replaceAll('live Order Amount', 'money for each buy')
+    .replaceAll('reconcile holdings', 'match saved held coins with Binance coins')
+    .replaceAll('new entries', 'new buys');
+}

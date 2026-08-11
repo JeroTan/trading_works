@@ -1,6 +1,6 @@
 # Domain Model
 
-Trading Works has three bounded contexts. Domain-driven design here means behavior, language, invariants, and ownership align; it does not require one class for every noun.
+Trading Works has four bounded contexts. Domain-driven design here means behavior, language, invariants, and ownership align; it does not require one class for every noun.
 
 ```mermaid
 flowchart LR
@@ -8,9 +8,12 @@ flowchart LR
   T -->|"read-only session and market observations"| C["Companion"]
   C -. "no command or order path" .-> T
   T -->|"selected Payout Destination; future realized profit"| P["Payout"]
+  T -->|"automatic or selected coins only"| R["Strategy Research"]
+  R -. "no command or order path" .-> T
   P --> X["Provider Translator"]
   X --> W["Disabled Wallet in MVP"]
   B["Binance Market Data"] --> T
+  RB["Separate Binance Research Data"] --> R
   T --> E["Paper, Testnet, or Mainnet Execution"]
   A["Binance Mainnet Account"] -->|"Account Observation and Trading Capital"| T
 ```
@@ -66,6 +69,21 @@ Payout owns outbound profit preparation. Selection does not move money.
 
 Real providers are not wired. Runtime transfer remains disabled; an in-memory adapter proves translation and orchestration without sending funds. Inbound deposits are outside MVP, so `Depositor` is not a current domain role.
 
+## Strategy Research
+
+Strategy Research owns observation-only experiments. A Strategy Test can record hypothetical outcomes but cannot become a Trading Strategy or gain Order capability.
+
+| Model element | Kind | Responsibility and invariants | Implementation |
+| --- | --- | --- | --- |
+| Strategy Test | Versioned research policy | Uses completed candles only and never sends an Order | [`pullback-policy.ts`](../src/server/modules/strategy-research/domain/pullback-policy.ts) |
+| Possible Test Buy | Observation value | Records next 15-minute opening price only when a live completed-candle setup passes | [`pullback-research.ts`](../src/server/modules/strategy-research/domain/pullback-research.ts) |
+| Test Result | Entity | Tracks hypothetical entry, first exit, costs, best/worst points, and later returns | [`pullback-research.ts`](../src/server/modules/strategy-research/domain/pullback-research.ts) |
+| Market Direction | Value | Allows price-dip tests only while one-hour context is mostly rising or moving sideways | [`pullback-policy.ts`](../src/server/modules/strategy-research/domain/pullback-policy.ts) |
+| Basic Check / Extra Activity Check | Version values | Compare recovery alone with recovery plus enough trading activity | [`pullback-research.ts`](../src/server/modules/strategy-research/domain/pullback-research.ts) |
+| Human Review Gate | Evidence policy | Requires 30 observed days, 100 finished tests, five qualifying coins, and positive cost-adjusted results; never activates trading | [`pullback-research-service.ts`](../src/server/modules/strategy-research/application/pullback-research-service.ts) |
+
+Research market data, scheduling, and persistence use Strategy Research-owned ports and separate adapters. Automated Trading exposes coin selection only; no dependency points from Strategy Research toward execution or mutable Trading Session state.
+
 ## Proposed-name decisions
 
 | Proposed name | Decision | Canonical model |
@@ -87,6 +105,9 @@ Real providers are not wired. Runtime transfer remains disabled; an in-memory ad
 7. Operator confirms mainnet live Start. App validates account safeguards and holdings, synchronizes free Spot USDT, then sends capped real MARKET Orders through Execution port.
 8. Node restarts after Binance accepted an Order but before local response handling. Boot reconciliation queries its stable client Order ID, commits fill to durable Trading Session state, then acknowledges Order Intent without issuing a duplicate.
 9. Operator pauses with an open Position. Entry Automation stops, while Exit Supervisor continues fixed/trailing exits and Loss Limit enforcement until Position is flat.
+10. Strategy Research finds a completed-candle pullback. It records a hypothetical next-open Test Result, sends no Order, and changes no Trading Session value.
+11. Binance research data fails or Strategy Research is Off. Automated Trading continues on its own scheduler and adapters; research progress does not advance.
+12. A Strategy Test passes Human Review Gate. UI permits human review only; execution remains impossible.
 
 ## Deliberate future gaps
 

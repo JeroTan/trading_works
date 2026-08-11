@@ -48,15 +48,14 @@ const pathname = Astro.url.pathname;
           </a>
           <a
             href="/performance"
-            aria-label="Performance"
+            aria-label="Results"
             aria-current={pathname.startsWith('/performance') ? 'page' : undefined}
             class:list={[
               'flex min-h-10 items-center rounded-lg px-2.5 text-sm font-medium transition-colors duration-200 sm:px-3',
               pathname.startsWith('/performance') ? 'bg-surface-soft text-ink' : 'text-ink-muted hover:text-ink',
             ]}
           >
-            <span class="sm:hidden">P&amp;L</span>
-            <span class="hidden sm:inline">Performance</span>
+            <span>Results</span>
           </a>
           <a
             href="/companion"

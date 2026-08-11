@@ -91,7 +91,7 @@ export function PriceChart({ symbol, interval, candles, quote, onInterval }: Pri
           <div>
             <h2 id="chart-heading" className="text-sm font-semibold">{symbolLabel(symbol)}</h2>
             <p className="mt-0.5 font-mono text-xs numbers text-ink-muted">
-              {quote ? `${formatPrice(quote.price)} · ${signedPercent(quote.momentumPercent)} / 5m` : 'Loading price…'}
+              {quote ? `${formatPrice(quote.price)} · Recent move ${signedPercent(quote.momentumPercent)}` : 'Loading price…'}
             </p>
           </div>
         </div>
@@ -120,14 +120,14 @@ export function PriceChart({ symbol, interval, candles, quote, onInterval }: Pri
           <div className="grid h-full place-items-center px-6 text-center">
             <div>
               <div className="mx-auto h-28 w-64 animate-pulse rounded-xl bg-surface-soft motion-reduce:animate-none" />
-              <p className="mt-4 text-sm text-ink-muted">Loading Binance candlesticks…</p>
+              <p className="mt-4 text-sm text-ink-muted">Loading price chart from Binance…</p>
             </div>
           </div>
         )}
       </div>
       {candles.length > 0 && (
         <details className="border-t border-line px-4 py-3 text-sm">
-          <summary className="min-h-8 text-xs font-semibold text-ink-muted hover:text-ink">Accessible price table</summary>
+          <summary className="min-h-11 text-xs font-semibold text-ink-muted hover:text-ink">Price list for screen readers</summary>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[32rem] border-collapse text-left text-xs numbers">
               <caption className="sr-only">Most recent {symbol} candlesticks</caption>

@@ -1,10 +1,11 @@
 # Trading Works
 
-Beginner-facing crypto automation MVP. Astro serves two pages; React islands own live controls and chart interaction. Node process runs Trading Session in background while browser tab may close.
+Beginner-facing crypto automation MVP. Astro serves local pages; React islands own live controls, results, and chart interaction. Node process keeps automatic trading and observation-only strategy tests running while browser tab may close.
 
 ## MVP
 
-- `/` — Trading workspace with one Start/Pause control, Loss Limit, live Binance chart, all-eligible Auto Universe or manual Watchlist, strategy settings, positions, activity, display currency, and payout destination preview.
+- `/` — Trading workspace with one Start/Pause control, stop-after-losing limit, live Binance chart, automatic or selected coins, strategy settings, held coins, activity, display currency, and payout destination preview.
+- `/performance` — profit/loss results plus an independent observation-only price-dip strategy test.
 - `/companion` — LangGraph AI companion with read-only session, market, and risk tools.
 - Paper execution by default. Binance Spot Testnet, mainnet read-only observation, and guarded mainnet live Spot execution available.
 - Payout translators for Binance, Maya, GCash, and card. Transfers disabled in app runtime.
@@ -15,6 +16,8 @@ Beginner-facing crypto automation MVP. Astro serves two pages; React islands own
 Strategy ports audited reference behavior: sample rolling all-market prices, calculate time-directed minimum/maximum movement, apply per-symbol cooldown, open strongest bounded candidates, and use fixed or step-ratcheted exits. Auto Universe scans every Binance-eligible USDT Spot market while UI keeps a compact 12-market view. Defaults remain editable and mainnet server ceilings remain stricter than upstream configuration.
 
 Automation opens paused when no browser preference exists. Successful Start/Pause actions persist in local storage for 24 hours. A recent running preference resumes automation after reload; an expired preference leaves a paused runtime stopped. Expiry never interrupts a runtime already trading, and a Loss Limit halt never auto-restarts.
+
+Price-dip strategy test starts independently when local server runtime initializes. It checks completed 1-hour and 15-minute Binance candles, records hypothetical outcomes in separate SQLite tables, and has no order-execution dependency. Turning test Off persists across restart. Failure cannot pause trading, change balances, or place an order.
 
 ## Run
 
@@ -46,6 +49,8 @@ CLOUDFLARE_ACCOUNT_ID=
 CLOUDFLARE_API_TOKEN=
 CLOUDFLARE_AI_MODEL=@cf/openai/gpt-oss-120b
 AI_REVIEW_INTERVAL_MS=300000
+SHADOW_PULLBACK_COST_BPS=30
+TRADING_RUNTIME_DB_PATH=.trading-works/runtime.sqlite
 ```
 
 Without Cloudflare credentials, companion provides deterministic local status answers. On-demand questions run immediately. Proactive review runs every five minutes while Trading Session runs.
@@ -79,7 +84,7 @@ BINANCE_API_SECRET=
 BINANCE_LIVE_MAX_ORDER_USDT=10
 ```
 
-Mainnet live starts paused. Clicking **Start live trading** requires confirmation, validates API safeguards, synchronizes free Spot USDT, and enables capped real MARKET Orders. Server ceilings allow one concurrent Position and at most 5% Loss Limit; `BINANCE_LIVE_MAX_ORDER_USDT` controls per-buy cap. Use a dedicated Spot wallet. Restored Positions and Order Intents reconcile from local SQLite; Start blocks when Binance holdings disagree with durable managed state.
+Mainnet live starts paused. Clicking **Start using real money** requires confirmation, validates API safeguards, synchronizes free Spot USDT, and enables capped real MARKET Orders. Server ceilings allow one held coin and at most 5% stop-after-losing limit; `BINANCE_LIVE_MAX_ORDER_USDT` controls each buy. Use a dedicated Spot wallet. Restored holdings and Order Intents reconcile from local SQLite; Start blocks when Binance holdings disagree with durable managed state.
 
 Order Intent is written before Binance POST. Stable client Order ID supports reconciliation after timeout, 5xx, or process restart. Confirmed fill is saved into Trading Session state before intent acknowledgement, preventing duplicate retry after crash.
 
@@ -104,6 +109,11 @@ Trading UI -> HTTP API -> Trading application -> domain
                                       |-> paper / Spot Testnet / guarded mainnet execution
                                       `-> SQLite Trading State + Order Intent repositories
 
+Results UI -> Strategy Research API -> Pullback research application -> research policy
+                                                            |-> separate Binance market-data adapter
+                                                            |-> separate Node scheduler
+                                                            `-> separate SQLite research tables
+
 Companion UI -> HTTP API -> Companion application -> LangGraph
                                                 `-> Cloudflare Workers AI
 
@@ -117,6 +127,10 @@ Canonical language starts in `CONTEXT-MAP.md`; domain ownership and invariants l
 
 - [Binance volatility bot reference](https://github.com/CyberPunkMetalHead/Binance-volatility-trading-bot)
 - [Audited upstream code and Setup Guide report](./docs/research/upstream-binance-volatility-bot.md)
+- [DaviddTech strategy research and implementation limits](./docs/research/daviddtech-strategies.md)
+- [DaviddTech HT + RSI Pullback disclosure](https://www.tradingview.com/script/r54eEYRC-HT-RSI-Pullback-by-DaviddTech/)
+- [DaviddTech multi-timeframe testing guidance](https://github.com/DaviddTech/ai-trading-agent/blob/main/loop/11-multi-timeframe-strategist.md)
+- [DaviddTech mean-reversion testing guidance](https://github.com/DaviddTech/ai-trading-agent/blob/main/loop/02-mean-reversion-engineer.md)
 - [Binance Spot market-data endpoints](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)
 - [Binance Spot Testnet](https://developers.binance.com/docs/binance-spot-api-docs/faqs/testnet)
 - [Binance Spot trade endpoints](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/trading-endpoints)

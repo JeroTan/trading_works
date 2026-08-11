@@ -14,8 +14,8 @@ export function MarketWatchlist({ quotes, selectedSymbol, lookbackMinutes, onSel
     <aside className="panel min-w-0 overflow-hidden" aria-labelledby="watchlist-heading">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <div>
-          <h2 id="watchlist-heading" className="text-sm font-semibold">Markets</h2>
-          <p className="mt-0.5 text-xs text-ink-faint">{lookbackMinutes} min directed range</p>
+          <h2 id="watchlist-heading" className="text-sm font-semibold">Coins being watched</h2>
+          <p className="mt-0.5 text-xs text-ink-faint">Price move over {lookbackMinutes} min</p>
         </div>
         <Radio aria-label="Live market data" className="size-4 text-positive" strokeWidth={1.8} />
       </div>
@@ -49,7 +49,7 @@ export function MarketWatchlist({ quotes, selectedSymbol, lookbackMinutes, onSel
         ) : (
           <div className="min-w-64 p-4 xl:min-w-0">
             <div className="h-4 w-24 animate-pulse rounded bg-surface-soft motion-reduce:animate-none" />
-            <p className="mt-3 text-sm leading-6 text-ink-muted">Loading public Binance markets…</p>
+            <p className="mt-3 text-sm leading-6 text-ink-muted">Loading coin prices from Binance…</p>
           </div>
         )}
       </div>

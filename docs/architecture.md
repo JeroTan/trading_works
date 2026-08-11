@@ -13,7 +13,13 @@ HTTP route -> application module -> domain model
                           |-> execution port   -> paper, Binance Testnet, or guarded mainnet adapter
                           |-> state ports      -> local SQLite session and Order Intent adapter
                           |-> payout port      -> provider translator -> wallet adapter
-                          `-> companion port   -> LangGraph -> Cloudflare AI adapter
+                          |-> companion port   -> LangGraph -> Cloudflare AI adapter
+                          `-> research view    -> Strategy Research context
+
+Strategy Research route -> research application -> pullback policy
+                                               |-> research market-data port -> separate Binance adapter
+                                               |-> research scheduler port   -> separate Node adapter
+                                               `-> research repository       -> separate SQLite tables
 ```
 
 Ports exist only where behavior varies: production-like external adapter plus in-memory test adapter. Tests exercise application interfaces, not internal collaborators.
@@ -33,6 +39,12 @@ Testnet and mainnet live Orders carry stable client Order IDs. Order Intent pers
 ## Companion boundary and timing
 
 On-demand Companion Questions invoke Companion immediately. Background Companion Review starts with Trading Session runtime and runs every five minutes by default, only while session status is `running`. Companion Inspections are read-only. Companion errors stay inside Companion boundary and never propagate into Trading Engine scheduler.
+
+## Strategy Research boundary and timing
+
+Strategy Research receives only current automatic/manual coin selection from Automated Trading. It owns market-data and scheduler ports, separate adapter instances, completed-candle calculations, persisted settings, explanations, and hypothetical Test Results. Its application interface has no Execution port and cannot place Orders or change Trading Session balances, Positions, safety settings, status, or schedule.
+
+Price-dip observation runs once for each newly completed 15-minute candle and uses completed one-hour candles for Market Direction. A delayed or restarted process never backfills a hypothetical entry from an opportunity it could not have observed live. Existing open Test Results continue to their hypothetical exit even when a coin leaves current selection, but that coin cannot start another Test Result until selected again. Successful observation slots persist so restart cannot double-count progress toward 30 days. Research failures and slow data stay inside this context; Automated Trading uses separate adapters and scheduler.
 
 ## Payout translation boundary
 

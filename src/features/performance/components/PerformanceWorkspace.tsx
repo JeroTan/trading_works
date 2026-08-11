@@ -4,13 +4,20 @@ import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useDisplayCurrency } from '@/features/display-currency/display-currency';
 import { tradingApi } from '@/features/trading/api/trading-api';
 import type { TradingSnapshot } from '@/features/trading/types';
+import type { PullbackResearchResponse } from '@/contracts/strategy-research';
 
 import { SessionPerformance } from './SessionPerformance';
+import { StrategyTestPanel } from './StrategyTestPanel';
+import { strategyResearchApi } from '../api/strategy-research-api';
 
 export function PerformanceWorkspace() {
   const [snapshot, setSnapshot] = useState<TradingSnapshot | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [research, setResearch] = useState<PullbackResearchResponse | null>(null);
+  const [researchLoading, setResearchLoading] = useState(true);
+  const [researchPending, setResearchPending] = useState(false);
+  const [researchError, setResearchError] = useState<string | null>(null);
   const { format } = useDisplayCurrency();
 
   const load = useCallback(async (quiet = false) => {
@@ -19,17 +26,46 @@ export function PerformanceWorkspace() {
       setSnapshot(await tradingApi.session());
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Session performance is unavailable.');
+      setError(cause instanceof Error ? cause.message : 'Current results could not load. Real trading was not changed. Try again.');
     } finally {
       if (!quiet) setIsLoading(false);
     }
   }, []);
 
+  const loadResearch = useCallback(async (quiet = false) => {
+    try {
+      if (!quiet) setResearchLoading(true);
+      setResearch(await strategyResearchApi.pullback());
+      setResearchError(null);
+    } catch (cause) {
+      setResearchError(cause instanceof Error ? cause.message : 'Strategy test could not load. Real trading was not changed. Try again.');
+    } finally {
+      if (!quiet) setResearchLoading(false);
+    }
+  }, []);
+
+  const toggleResearch = useCallback(async (enabled: boolean) => {
+    try {
+      setResearchPending(true);
+      setResearch(await strategyResearchApi.setPullbackEnabled(enabled));
+      setResearchError(null);
+    } catch (cause) {
+      setResearchError(cause instanceof Error ? cause.message : 'Strategy test setting could not be saved. Real trading was not changed. Try again.');
+    } finally {
+      setResearchPending(false);
+    }
+  }, []);
+
   useEffect(() => {
     void load();
-    const timer = window.setInterval(() => void load(true), 5_000);
-    return () => window.clearInterval(timer);
-  }, [load]);
+    void loadResearch();
+    const sessionTimer = window.setInterval(() => void load(true), 5_000);
+    const researchTimer = window.setInterval(() => void loadResearch(true), 15_000);
+    return () => {
+      window.clearInterval(sessionTimer);
+      window.clearInterval(researchTimer);
+    };
+  }, [load, loadResearch]);
 
   if (isLoading && !snapshot) return <PerformanceSkeleton />;
   if (!snapshot) {
@@ -37,8 +73,8 @@ export function PerformanceWorkspace() {
       <section className="panel grid min-h-[65dvh] place-items-center p-8 text-center" role="alert">
         <div className="max-w-md">
           <AlertCircle aria-hidden="true" className="mx-auto size-7 text-negative" strokeWidth={1.8} />
-          <h1 className="mt-4 text-xl font-semibold">Performance unavailable</h1>
-          <p className="mt-2 text-sm leading-6 text-ink-muted">{error ?? 'Trading Session could not be loaded.'}</p>
+          <h1 className="mt-4 text-xl font-semibold">Results could not load</h1>
+          <p className="mt-2 text-sm leading-6 text-ink-muted">{error ?? 'Current trading results could not load. Real trading was not changed. Try again.'}</p>
           <button type="button" onClick={() => void load()} className="mt-5 min-h-11 rounded-xl bg-brand px-4 text-sm font-bold text-app-bg hover:bg-brand-strong">
             Retry
           </button>
@@ -58,8 +94,16 @@ export function PerformanceWorkspace() {
         </div>
       )}
       <SessionPerformance snapshot={snapshot} formatDisplay={format} />
+      <StrategyTestPanel
+        snapshot={research}
+        loading={researchLoading}
+        pending={researchPending}
+        error={researchError}
+        onToggle={toggleResearch}
+        onRetry={() => loadResearch()}
+      />
       <p className="px-1 pt-1 text-center text-xs leading-5 text-ink-faint">
-        Values refresh from durable Trading Session state every five seconds. Trading can lose money; this app gives no investment advice.
+        Live money values refresh every five seconds. Strategy-test results are observation only. Trading can lose money; this app gives no investment advice.
       </p>
     </div>
   );
@@ -67,7 +111,7 @@ export function PerformanceWorkspace() {
 
 function PerformanceSkeleton() {
   return (
-    <div className="space-y-3" aria-label="Loading Session performance">
+    <div className="space-y-3" aria-label="Loading trading results">
       <div className="panel h-28 animate-pulse bg-surface-soft motion-reduce:animate-none" />
       <div className="panel h-72 animate-pulse bg-surface-soft motion-reduce:animate-none" />
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">

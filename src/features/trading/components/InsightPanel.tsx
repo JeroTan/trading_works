@@ -22,8 +22,8 @@ export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
           <div className="flex items-center gap-3">
             <span className="grid size-9 place-items-center rounded-lg bg-brand/10 text-brand" aria-hidden="true"><Sparkles className="size-4.5" strokeWidth={1.8} /></span>
             <div>
-              <h2 className="text-sm font-semibold">AI market brief</h2>
-              <p className="mt-0.5 text-xs text-ink-faint">Read-only companion</p>
+              <h2 className="text-sm font-semibold">AI market update</h2>
+              <p className="mt-0.5 text-xs text-ink-faint">Explains only — cannot trade</p>
             </div>
           </div>
         </header>
@@ -33,7 +33,7 @@ export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
             {proactiveInsight ? 'Cloudflare AI' : 'Local summary'}
           </span>
           <p className="mt-3 text-sm leading-6 text-ink">{insight}</p>
-          <p className="mt-3 text-xs leading-5 text-ink-faint">{status?.configured ? 'GPT-OSS-120B reviews every five minutes while trading.' : 'Cloudflare GPT-OSS-120B activates after credentials are added.'} AI cannot place trades or change risk.</p>
+          <p className="mt-3 text-xs leading-5 text-ink-faint">{status?.configured ? 'AI checks for important changes every five minutes while trading.' : 'AI turns on after Cloudflare account details are added.'} AI cannot buy, sell, or change safety settings.</p>
           <a href="/companion" className="mt-4 flex min-h-11 items-center justify-between rounded-xl border border-line bg-surface-soft px-3 text-sm font-semibold text-ink-muted transition-colors duration-200 hover:border-line-strong hover:text-ink">
             Ask AI companion
             <ArrowRight aria-hidden="true" className="size-4" strokeWidth={1.8} />
@@ -44,12 +44,12 @@ export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
       <section className="panel p-4" aria-labelledby="guardrails-heading">
         <div className="flex items-center gap-2">
           <ShieldCheck aria-hidden="true" className="size-4 text-positive" strokeWidth={1.8} />
-          <h2 id="guardrails-heading" className="text-sm font-semibold">Guardrails</h2>
+          <h2 id="guardrails-heading" className="text-sm font-semibold">Safety limits</h2>
         </div>
         <ul className="mt-3 space-y-3 text-xs leading-5 text-ink-muted">
           <li className="flex gap-2"><CircleCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-positive" />{executionGuardrail(snapshot)}</li>
-          <li className="flex gap-2"><CircleCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-positive" />Loss Limit closes positions and halts entries</li>
-          <li className="flex gap-2"><Clock3 aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-info" />Market scan {cadenceLabel(snapshot)}</li>
+          <li className="flex gap-2"><CircleCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-positive" />Stop-after-losing limit sells held coins and blocks new buys</li>
+          <li className="flex gap-2"><Clock3 aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-info" />Checks prices {cadenceLabel(snapshot)}</li>
         </ul>
       </section>
     </aside>
@@ -57,31 +57,31 @@ export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
 }
 
 function buildInsight(snapshot: TradingSnapshot, lead?: MarketQuote) {
-  if (snapshot.status === 'halted') return snapshot.haltReason ?? 'Trading stopped after a guardrail was reached.';
+  if (snapshot.status === 'halted') return 'Automatic trading stopped because a safety limit was reached.';
   if (snapshot.status === 'paused') {
     return lead
-      ? `${lead.symbol.replace('USDT', '')} currently leads the watched markets at ${signedPercent(lead.momentumPercent)} over ${snapshot.configuration.lookbackMinutes} minutes. New entries remain paused.`
-      : 'Trading remains paused while market data loads. Review settings before starting.';
+      ? `${lead.symbol.replace('USDT', '')} moved the most among watched coins: ${signedPercent(lead.momentumPercent)} over ${snapshot.configuration.lookbackMinutes} minutes. New buys remain off.`
+      : 'Automatic trading is off while coin prices load. Review settings before starting.';
   }
   if (snapshot.positions.length) {
     const position = snapshot.positions[0];
-    return `${position.symbol.replace('USDT', '')} is open at ${signedPercent(position.unrealizedPnlPercent)}. Current exit thresholds are ${position.stopLossThresholdPercent.toFixed(2)}% and ${position.takeProfitThresholdPercent.toFixed(2)}%.`;
+    return `${position.symbol.replace('USDT', '')} is currently ${signedPercent(position.unrealizedPnlPercent)}. It will sell at the configured loss or profit levels.`;
   }
   return lead
-    ? `Scanning ${quotesLabel(snapshot.latestQuotes.length)}. ${lead.symbol.replace('USDT', '')} leads at ${signedPercent(lead.momentumPercent)}, against a ${snapshot.configuration.momentumTriggerPercent}% entry trigger.`
-    : 'Automation is running. No eligible market has completed a scan yet.';
+    ? `Watching ${quotesLabel(snapshot.latestQuotes.length)}. ${lead.symbol.replace('USDT', '')} moved ${signedPercent(lead.momentumPercent)}; a ${snapshot.configuration.momentumTriggerPercent}% rise is needed before a buy.`
+    : 'Automatic trading is on. First coin-price check is still loading.';
 }
 
 const signedPercent = (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
-const quotesLabel = (count: number) => `${count || 'eligible'} market${count === 1 ? '' : 's'}`;
+const quotesLabel = (count: number) => `${count || 'available'} coin${count === 1 ? '' : 's'}`;
 
 function executionGuardrail(snapshot: TradingSnapshot) {
   if (snapshot.executionMode === 'mainnet-live') {
-    return `Real Spot buys capped at ${snapshot.configuration.orderSize.toFixed(2)} USDT; withdrawals unused`;
+    return `Each real buy uses at most ${snapshot.configuration.orderSize.toFixed(2)} USDT; app cannot withdraw money`;
   }
-  if (snapshot.executionMode === 'mainnet-readonly') return 'Production Orders locked';
-  if (snapshot.executionMode === 'testnet') return 'Binance Spot Testnet Orders only';
-  return 'Simulated Paper Orders only';
+  if (snapshot.executionMode === 'mainnet-readonly') return 'Real buying and selling locked';
+  if (snapshot.executionMode === 'testnet') return 'Uses Binance test money only';
+  return 'Uses simulated money only';
 }
 
 function cadenceLabel(snapshot: TradingSnapshot) {

@@ -7,6 +7,8 @@ import {
   CLOUDFLARE_ACCOUNT_ID,
   CLOUDFLARE_AI_MODEL,
   CLOUDFLARE_API_TOKEN,
+  SHADOW_PULLBACK_COST_BPS,
+  TRADING_RUNTIME_DB_PATH,
 } from 'astro:env/server';
 
 export interface RuntimeEnvironment {
@@ -15,12 +17,16 @@ export interface RuntimeEnvironment {
     apiKey: string;
     apiSecret: string;
     liveMaxOrderUsdt: number;
+    runtimeDbPath: string;
   };
   companion: {
     accountId: string;
     apiToken: string;
     model: string;
     reviewIntervalMs: number;
+  };
+  strategyResearch: {
+    costBps: number;
   };
 }
 
@@ -31,12 +37,16 @@ export function readRuntimeEnvironment(): RuntimeEnvironment {
       apiKey: BINANCE_API_KEY?.trim() ?? '',
       apiSecret: BINANCE_API_SECRET?.trim() ?? '',
       liveMaxOrderUsdt: BINANCE_LIVE_MAX_ORDER_USDT,
+      runtimeDbPath: TRADING_RUNTIME_DB_PATH.trim() || '.trading-works/runtime.sqlite',
     },
     companion: {
       accountId: CLOUDFLARE_ACCOUNT_ID?.trim() ?? '',
       apiToken: CLOUDFLARE_API_TOKEN?.trim() ?? '',
       model: CLOUDFLARE_AI_MODEL.trim(),
       reviewIntervalMs: AI_REVIEW_INTERVAL_MS,
+    },
+    strategyResearch: {
+      costBps: SHADOW_PULLBACK_COST_BPS,
     },
   };
 }
