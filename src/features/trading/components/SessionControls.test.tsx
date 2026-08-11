@@ -77,12 +77,13 @@ describe('SessionControls', () => {
     expect(onControl).toHaveBeenLastCalledWith('pause');
   });
 
-  it('commits a valid Loss Limit and restores invalid input', () => {
+  it('accepts a 10% stop-after-losing limit and restores values below 1%', () => {
     const onConfiguration = vi.fn(async () => undefined);
+    const confirmation = vi.spyOn(window, 'confirm');
     renderControls({ onConfiguration });
     const input = screen.getByRole('spinbutton', { name: /Stop after losing/i }) as HTMLInputElement;
 
-    fireEvent.change(input, { target: { value: '0.4' } });
+    fireEvent.change(input, { target: { value: '0.5' } });
     fireEvent.blur(input);
     expect(onConfiguration).not.toHaveBeenCalled();
     expect(input.value).toBe('5');
@@ -90,6 +91,33 @@ describe('SessionControls', () => {
     fireEvent.change(input, { target: { value: '10' } });
     fireEvent.blur(input);
     expect(onConfiguration).toHaveBeenCalledWith({ lossLimitPercent: 10 });
+    expect(confirmation).not.toHaveBeenCalled();
+  });
+
+  it('warns above 10% but saves when Operator chooses Continue', () => {
+    const onConfiguration = vi.fn(async () => undefined);
+    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderControls({ onConfiguration });
+    const input = screen.getByRole('spinbutton', { name: /Stop after losing/i }) as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: '25' } });
+    fireEvent.blur(input);
+
+    expect(confirmation).toHaveBeenCalledWith(expect.stringContaining('fallen about 25%'));
+    expect(onConfiguration).toHaveBeenCalledWith({ lossLimitPercent: 25 });
+  });
+
+  it('restores saved limit when Operator cancels high-loss warning', () => {
+    const onConfiguration = vi.fn(async () => undefined);
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderControls({ onConfiguration });
+    const input = screen.getByRole('spinbutton', { name: /Stop after losing/i }) as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: '50' } });
+    fireEvent.blur(input);
+
+    expect(onConfiguration).not.toHaveBeenCalled();
+    expect(input.value).toBe('5');
   });
 
   it('edits Fixed Trade amount in selected display currency and stores USDT', () => {

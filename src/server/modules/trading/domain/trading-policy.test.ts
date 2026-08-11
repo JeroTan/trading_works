@@ -54,7 +54,7 @@ describe('Trading policy', () => {
   });
 
   it.each([
-    ['lossLimitPercent', 0.49, 50.01],
+    ['lossLimitPercent', 0.99, 50.01],
     ['orderSize', 9.99, 100_000.01],
     ['momentumTriggerPercent', 0.09, 100.01],
     ['lookbackMinutes', 0, 61],
@@ -96,7 +96,7 @@ describe('Trading policy', () => {
     expect(
       validateTradingConfiguration({
         ...defaultTradingConfiguration,
-        lossLimitPercent: 0.5,
+        lossLimitPercent: 1,
         orderSize: 100_000,
         momentumTriggerPercent: 0.1,
         lookbackMinutes: 60,
@@ -108,7 +108,7 @@ describe('Trading policy', () => {
         maxOpenPositions: 10,
       }),
     ).toMatchObject({
-      lossLimitPercent: 0.5,
+      lossLimitPercent: 1,
       orderSize: 100_000,
       momentumTriggerPercent: 0.1,
       lookbackMinutes: 60,
