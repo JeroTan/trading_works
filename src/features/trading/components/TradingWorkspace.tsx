@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowDownRight, ArrowUpRight, BriefcaseBusiness, CircleDollarSign, Minus, RefreshCw, WalletCards } from 'lucide-react';
+import { AlertCircle, ArrowDownRight, ArrowUpRight, BriefcaseBusiness, CircleDollarSign, Minus, WalletCards } from 'lucide-react';
 
 import { useDisplayCurrency } from '@/features/display-currency/display-currency';
 
@@ -8,6 +8,7 @@ import { InsightPanel } from './InsightPanel';
 import { MarketWatchlist } from './MarketWatchlist';
 import { PriceChart } from './PriceChart';
 import { SessionControls } from './SessionControls';
+import { StatusToast } from './StatusToast';
 import { StrategyPanel } from './StrategyPanel';
 
 export function TradingWorkspace() {
@@ -41,12 +42,11 @@ export function TradingWorkspace() {
   return (
     <div className="space-y-3">
       {workspace.error && (
-        <div className="flex flex-col gap-3 rounded-xl border border-negative/35 bg-negative/8 px-4 py-3 text-sm text-ink sm:flex-row sm:items-center sm:justify-between" role="alert">
-          <span className="flex items-start gap-2"><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-negative" />{workspace.error}</span>
-          <button type="button" onClick={() => void workspace.retry()} className="flex min-h-10 items-center justify-center gap-2 rounded-lg border border-negative/35 px-3 text-xs font-semibold hover:bg-negative/10">
-            <RefreshCw aria-hidden="true" className="size-3.5" /> Retry
-          </button>
-        </div>
+        <StatusToast
+          message={workspace.error}
+          onRetry={() => void workspace.retry()}
+          onDismiss={workspace.dismissError}
+        />
       )}
 
       <SessionControls

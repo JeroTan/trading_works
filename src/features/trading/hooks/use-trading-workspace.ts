@@ -151,6 +151,7 @@ export function useTradingWorkspace() {
     control,
     configure,
     retry: () => Promise.all([loadSession(), loadWatch(), loadCandles()]),
+    dismissError: () => setError(null),
   };
 }
 
