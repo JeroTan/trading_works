@@ -6,8 +6,9 @@ Trading Works has five bounded contexts. Domain-driven design here means behavio
 flowchart LR
   O["Operator"] -->|"configure, start, pause"| T["Automated Trading"]
   T -->|"read-only session and market observations"| C["Companion"]
-  C -->|"prepare non-executing proposal"| M["Manual Trading"]
-  M -. "no order path in tool-only phase" .-> T
+  C -->|"prepare proposal"| M["Manual Trading"]
+  O -->|"confirm or cancel"| M
+  M -->|"confirmed managed USDT-pair order"| T
   T -->|"selected Payout Destination; future realized profit"| P["Payout"]
   T -->|"automatic or selected coins only"| R["Strategy Research"]
   R -. "no command or order path" .-> T
@@ -45,7 +46,7 @@ Account observation is also a port because later exchanges can expose equivalent
 
 ## Companion
 
-Companion owns explanatory conversation. It may inspect Trading and prepare a Manual Trade Proposal, but cannot command Trading or place an Order.
+Companion owns explanatory conversation. It may inspect Trading and prepare a Manual Trade Proposal, but cannot confirm one or place an Order by itself.
 
 | Model element | Kind | Responsibility and invariants | Implementation |
 | --- | --- | --- | --- |
@@ -55,16 +56,17 @@ Companion owns explanatory conversation. It may inspect Trading and prepare a Ma
 | Companion Service | Application service | Chooses configured reasoner or deterministic local explanation | [`companion-service.ts`](../src/server/modules/companion/application/companion-service.ts) |
 | LangGraph Cloudflare agent | Adapter | Implements reasoning and inspection calls with GPT-OSS-120B | [`langgraph-cloudflare-agent.ts`](../src/server/modules/companion/adapters/langgraph-cloudflare-agent.ts) |
 
-LangGraph is an adapter detail. AI tool calls produce structured proposals only; trusted React code renders them. No model output is executed as UI code or sent to Binance.
+LangGraph is an adapter detail. AI tool calls produce structured proposals only; trusted React code renders them. No model output is executed as UI code. Only Operator confirmation may send a validated proposal through Manual Trading.
 
 ## Manual Trading
 
-Manual Trading owns short-lived trade drafts and Operator approval state. Tool-only phase has no Execution port, so confirmation cannot place an Order.
+Manual Trading owns short-lived trade proposals and Operator confirmation. Confirmation is single-use, terminal on fill or failure, limited to one coin ↔ USDT conversion, and routed through Trading so resulting Positions keep existing safety exits.
 
 | Model element | Kind | Responsibility and invariants | Implementation |
 | --- | --- | --- | --- |
-| Manual Trade Proposal | Entity | Normalizes source coin, destination coin, exact/all source amount, expiry, and approval status; never moves money | [`manual-trade-proposal-book.ts`](../src/server/modules/manual-trading/application/manual-trade-proposal-book.ts) |
+| Manual Trade Proposal | Entity | Normalizes source coin, destination coin, exact/all source amount, expiry, and single-use confirmation state | [`manual-trade-proposal-book.ts`](../src/server/modules/manual-trading/application/manual-trade-proposal-book.ts) |
 | Proposal Tool | Companion capability | Prepares one proposal from validated structured arguments; never confirms or executes | [`langgraph-cloudflare-agent.ts`](../src/server/modules/companion/adapters/langgraph-cloudflare-agent.ts) |
+| Manual Trade Execution | Application capability | Converts confirmed proposal into one managed buy or sell and records fill/failure | [`managed-spot-manual-trade.ts`](../src/server/modules/manual-trading/adapters/managed-spot-manual-trade.ts) |
 
 ## Payout
 

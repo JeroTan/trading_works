@@ -11,7 +11,7 @@ export const POST: APIRoute = async ({ params, request }) => {
     if (!params.id) return problem('Trade proposal id is required.');
     const parsed = schema.safeParse(await request.json());
     if (!parsed.success) return problem('Action must be confirm or cancel.');
-    return json(getCompanionRuntime().resolveTradeProposal(params.id, parsed.data.action));
+    return json(await getCompanionRuntime().resolveTradeProposal(params.id, parsed.data.action));
   } catch (error) {
     return problem(errorMessage(error), 409);
   }

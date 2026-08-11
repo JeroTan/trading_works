@@ -7,6 +7,8 @@ import {
 } from '@/server/modules/companion/domain/companion';
 import { NodeScheduler } from '@/server/modules/trading/adapters/node-scheduler';
 import { createManualTradeProposalBook } from '@/server/modules/manual-trading/application/manual-trade-proposal-book';
+import { ManagedSpotManualTradeAdapter } from '@/server/modules/manual-trading/adapters/managed-spot-manual-trade';
+import type { ManualTradeProposalBook } from '@/server/modules/manual-trading/application/manual-trade-proposal-book';
 
 import { readRuntimeEnvironment } from './runtime-environment';
 import { getTradingRuntime } from './trading-runtime';
@@ -20,7 +22,7 @@ export interface CompanionStatus {
 }
 
 class CompanionRuntime {
-  private readonly proposalBook = createManualTradeProposalBook();
+  private readonly proposalBook: ManualTradeProposalBook;
   private readonly service: CompanionService;
   private readonly model: string;
   private readonly reviewIntervalMs: number;
@@ -29,6 +31,10 @@ class CompanionRuntime {
 
   constructor() {
     const trading = getTradingRuntime();
+    const manualTrading = new ManagedSpotManualTradeAdapter(trading.engine, trading.accountObservation);
+    this.proposalBook = createManualTradeProposalBook({
+      execute: (proposal) => manualTrading.execute(proposal),
+    });
     const { accountId, apiToken, model, reviewIntervalMs } = readRuntimeEnvironment().companion;
     this.model = model;
     this.reviewIntervalMs = reviewIntervalMs;
