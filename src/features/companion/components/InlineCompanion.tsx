@@ -57,13 +57,12 @@ export function InlineCompanion({ initialAnswer }: { initialAnswer: string }) {
       <form className="mt-4 flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
         <label className="min-w-0 flex-1">
           <span className="sr-only">Ask AI companion</span>
-          <textarea value={input} onChange={(event) => setInput(event.target.value)} rows={2} maxLength={1000} placeholder="Ask, or say “buy all USDT into BTC”…" className="min-h-14 w-full resize-none rounded-xl border border-line bg-app-bg px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-brand" />
+          <textarea value={input} onChange={(event) => setInput(event.target.value)} rows={2} maxLength={1000} placeholder="Chat with AI" className="min-h-14 w-full resize-none rounded-xl border border-line bg-app-bg px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-brand" />
         </label>
         <button type="submit" disabled={pending || !input.trim()} aria-label="Send to AI companion" className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand text-app-bg disabled:opacity-45">
           {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : <Send aria-hidden="true" className="size-4" />}
         </button>
       </form>
-      <p className="mt-2 text-[0.68rem] leading-4 text-ink-faint">AI prepares drafts only. No Binance order is connected in this phase.</p>
     </div>
   );
 }
