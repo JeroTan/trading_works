@@ -12,6 +12,7 @@ export interface CompanionAnswer {
   content: string;
   source: 'cloudflare' | 'local';
   createdAt: string;
+  tradeProposal?: import('../../manual-trading/domain/manual-trade-proposal').ManualTradeProposal;
 }
 
 export interface ProactiveInsight extends CompanionAnswer {

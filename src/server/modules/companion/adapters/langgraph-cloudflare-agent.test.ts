@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createReadOnlyCompanionTools } from './langgraph-cloudflare-agent';
 import { defaultTradingConfiguration, type TradingSnapshot } from '../../trading/domain/trading-session';
 import type { MarketDataPort } from '../../trading/ports/market-data';
+import { createManualTradeProposalBook } from '../../manual-trading/application/manual-trade-proposal-book';
 
 describe('LangGraph companion tools', () => {
   it('exposes observation tools without trading or money actions', () => {
@@ -55,6 +56,32 @@ describe('LangGraph companion tools', () => {
 
     expect(JSON.parse(String(result))).toEqual([]);
     expect(receivedUniverse).toEqual(['BTCUSDT']);
+  });
+
+  it('prepares a structured trade proposal without placing an Order', async () => {
+    const book = createManualTradeProposalBook({ createId: () => 'proposal-ai-1' });
+    const tools = createReadOnlyCompanionTools(
+      () => snapshotFixture,
+      {} as MarketDataPort,
+      book,
+    );
+
+    const result = JSON.parse(String(await invokeTool(tools[3], {
+      fromAsset: 'USDT',
+      toAsset: 'BTC',
+      amount: 'all in',
+    })));
+
+    expect(tools[3]?.name).toBe('prepare_spot_trade');
+    expect(result).toMatchObject({
+      id: 'proposal-ai-1',
+      status: 'needs-confirmation',
+      action: 'buy',
+      fromAsset: 'USDT',
+      toAsset: 'BTC',
+      amount: { kind: 'all' },
+    });
+    expect(book.get('proposal-ai-1')).toEqual(result);
   });
 });
 

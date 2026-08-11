@@ -1,12 +1,13 @@
 # Domain Model
 
-Trading Works has four bounded contexts. Domain-driven design here means behavior, language, invariants, and ownership align; it does not require one class for every noun.
+Trading Works has five bounded contexts. Domain-driven design here means behavior, language, invariants, and ownership align; it does not require one class for every noun.
 
 ```mermaid
 flowchart LR
   O["Operator"] -->|"configure, start, pause"| T["Automated Trading"]
   T -->|"read-only session and market observations"| C["Companion"]
-  C -. "no command or order path" .-> T
+  C -->|"prepare non-executing proposal"| M["Manual Trading"]
+  M -. "no order path in tool-only phase" .-> T
   T -->|"selected Payout Destination; future realized profit"| P["Payout"]
   T -->|"automatic or selected coins only"| R["Strategy Research"]
   R -. "no command or order path" .-> T
@@ -44,7 +45,7 @@ Account observation is also a port because later exchanges can expose equivalent
 
 ## Companion
 
-Companion owns explanatory conversation. It may inspect Trading but cannot command it.
+Companion owns explanatory conversation. It may inspect Trading and prepare a Manual Trade Proposal, but cannot command Trading or place an Order.
 
 | Model element | Kind | Responsibility and invariants | Implementation |
 | --- | --- | --- | --- |
@@ -54,7 +55,16 @@ Companion owns explanatory conversation. It may inspect Trading but cannot comma
 | Companion Service | Application service | Chooses configured reasoner or deterministic local explanation | [`companion-service.ts`](../src/server/modules/companion/application/companion-service.ts) |
 | LangGraph Cloudflare agent | Adapter | Implements reasoning and inspection calls with GPT-OSS-120B | [`langgraph-cloudflare-agent.ts`](../src/server/modules/companion/adapters/langgraph-cloudflare-agent.ts) |
 
-LangGraph is an adapter detail. No `GraphTrade` exists because model-driven trade execution would violate the context boundary and current safety decision.
+LangGraph is an adapter detail. AI tool calls produce structured proposals only; trusted React code renders them. No model output is executed as UI code or sent to Binance.
+
+## Manual Trading
+
+Manual Trading owns short-lived trade drafts and Operator approval state. Tool-only phase has no Execution port, so confirmation cannot place an Order.
+
+| Model element | Kind | Responsibility and invariants | Implementation |
+| --- | --- | --- | --- |
+| Manual Trade Proposal | Entity | Normalizes source coin, destination coin, exact/all source amount, expiry, and approval status; never moves money | [`manual-trade-proposal-book.ts`](../src/server/modules/manual-trading/application/manual-trade-proposal-book.ts) |
+| Proposal Tool | Companion capability | Prepares one proposal from validated structured arguments; never confirms or executes | [`langgraph-cloudflare-agent.ts`](../src/server/modules/companion/adapters/langgraph-cloudflare-agent.ts) |
 
 ## Payout
 

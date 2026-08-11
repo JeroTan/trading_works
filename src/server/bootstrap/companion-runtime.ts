@@ -6,6 +6,7 @@ import {
   type ProactiveInsight,
 } from '@/server/modules/companion/domain/companion';
 import { NodeScheduler } from '@/server/modules/trading/adapters/node-scheduler';
+import { createManualTradeProposalBook } from '@/server/modules/manual-trading/application/manual-trade-proposal-book';
 
 import { readRuntimeEnvironment } from './runtime-environment';
 import { getTradingRuntime } from './trading-runtime';
@@ -19,6 +20,7 @@ export interface CompanionStatus {
 }
 
 class CompanionRuntime {
+  private readonly proposalBook = createManualTradeProposalBook();
   private readonly service: CompanionService;
   private readonly model: string;
   private readonly reviewIntervalMs: number;
@@ -37,6 +39,7 @@ class CompanionRuntime {
           model: this.model,
           getSnapshot: () => trading.engine.snapshot(),
           marketData: trading.marketData,
+          proposalBook: this.proposalBook,
         })
       : null;
     this.service = createCompanionService({ getSnapshot: () => trading.engine.snapshot(), agent });
@@ -57,6 +60,10 @@ class CompanionRuntime {
 
   ask(question: CompanionQuestion) {
     return this.service.ask(question);
+  }
+
+  resolveTradeProposal(id: string, action: 'confirm' | 'cancel') {
+    return action === 'confirm' ? this.proposalBook.confirm(id) : this.proposalBook.cancel(id);
   }
 
   status(): CompanionStatus {

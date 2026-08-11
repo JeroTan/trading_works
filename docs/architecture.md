@@ -14,6 +14,7 @@ HTTP route -> application module -> domain model
                           |-> state ports      -> local SQLite session and Order Intent adapter
                           |-> payout port      -> provider translator -> wallet adapter
                           |-> companion port   -> LangGraph -> Cloudflare AI adapter
+                          |                         `-> proposal-only Manual Trading module
                           `-> research view    -> Strategy Research context
 
 Strategy Research route -> research application -> pullback policy
@@ -32,13 +33,13 @@ Bounded-context ownership, model classifications, invariants, and rejected vocab
 
 ## Safety boundary
 
-Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. Mainnet read-only observes production balances while rejecting Orders. Mainnet live uses production credentials for Spot MARKET Orders only after explicit Start confirmation and server readiness checks; withdrawals and transfers remain unused. Companion can use read-only Inspections; it cannot start trading, change risk, select markets, or place Orders. Loss Limit changes session to `halted`, blocks entries, and liquidates tracked Positions; failed exits remain on close-only retry.
+Paper trading needs no credentials. Testnet execution needs Binance Spot Testnet keys. Mainnet read-only observes production balances while rejecting Orders. Mainnet live uses production credentials for Spot MARKET Orders only after explicit Start confirmation and server readiness checks; withdrawals and transfers remain unused. Companion can use read-only Inspections and prepare Manual Trade Proposals; it cannot execute those proposals, start trading, change risk, or select markets. Loss Limit changes session to `halted`, blocks entries, and liquidates tracked Positions; failed exits remain on close-only retry.
 
-Testnet and mainnet live Orders carry stable client Order IDs. Order Intent persists before POST; ambiguous outcomes observe a minimum 30-second negative-query grace and reconcile after restart or before later decisions. Trading Session state persists before fill acknowledgement removes Order Intent. Pause waits for active execution and reconciliation, blocks new buys, and leaves Exit Supervisor active for managed Positions. Mainnet live enforces configured hard USDT cap, one concurrent Position, at most 5% Loss Limit, Spot/MARKET eligibility, notional bounds, exchange MARKET_LOT_SIZE on exits, and net commission-aware Order Fills.
+Testnet and mainnet live Orders carry stable client Order IDs. Order Intent persists before POST; ambiguous outcomes observe a minimum 30-second negative-query grace and reconcile after restart or before later decisions. Trading Session state persists before fill acknowledgement removes Order Intent. Pause waits for active execution and reconciliation, blocks new buys, and leaves Exit Supervisor active for managed Positions. Mainnet live enforces configured hard USDT cap, one concurrent Position, a validated 1-50% Loss Limit, Spot/MARKET eligibility, notional bounds, exchange MARKET_LOT_SIZE on exits, and net commission-aware Order Fills.
 
 ## Companion boundary and timing
 
-On-demand Companion Questions invoke Companion immediately. Background Companion Review starts with Trading Session runtime and runs every five minutes by default, only while session status is `running`. Companion Inspections are read-only. Companion errors stay inside Companion boundary and never propagate into Trading Engine scheduler.
+On-demand Companion Questions invoke Companion immediately. Background Companion Review starts with Trading Session runtime and runs every five minutes by default, only while session status is `running`. Companion Inspections are read-only. Clear buy, sell, or convert requests may invoke a proposal-only tool that returns structured data for trusted React UI; Accept records approval but has no Execution port and sends no Order. Companion errors stay inside Companion boundary and never propagate into Trading Engine scheduler.
 
 ## Strategy Research boundary and timing
 

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { AIMessage, HumanMessage, SystemMessage, type BaseMessage } from '@langchain/core/messages';
 import { tool } from '@langchain/core/tools';
 import { MessagesAnnotation, START, StateGraph } from '@langchain/langgraph';
@@ -7,6 +9,8 @@ import { z } from 'zod';
 
 import type { TradingSnapshot } from '../../trading/domain/trading-session';
 import type { MarketDataPort } from '../../trading/ports/market-data';
+import type { ManualTradeProposalBook } from '../../manual-trading/application/manual-trade-proposal-book';
+import type { ManualTradeProposal } from '../../manual-trading/domain/manual-trade-proposal';
 import { companionInspections, type CompanionMessage } from '../domain/companion';
 import type { CompanionAgentPort } from '../ports/companion-agent';
 
@@ -16,7 +20,9 @@ Rules:
 - Use tools for every claim about current session, positions, prices, markets, or settings.
 - Explain observations in plain language. Separate facts from uncertainty.
 - Never present status as investment advice, a guarantee, or a recommendation to buy or sell.
-- You cannot place orders, start or pause trading, change settings, or transfer money. Say so directly if asked.
+- You cannot place orders, start or pause trading, change settings, or transfer money.
+- You may use prepare_spot_trade when the user clearly asks to buy, sell, swap, or convert coins. It creates a proposal only. State that no trade happened and explicit confirmation is still required.
+- “Buy all into BTC” means spend all available USDT for BTC. “Sell all BTC” means sell all available BTC for USDT. Never guess a missing destination for other conversions.
 - Loss Limit halts entries for the whole Trading Session and liquidates open Positions. Stop Loss exits one Position. Keep these terms distinct.
 - Keep answers under 180 words unless the user explicitly asks for detail.`;
 
@@ -26,13 +32,23 @@ interface LangGraphCloudflareAgentOptions {
   model: string;
   getSnapshot: () => TradingSnapshot;
   marketData: MarketDataPort;
+  proposalBook?: ManualTradeProposalBook;
 }
 
 export class LangGraphCloudflareAgent implements CompanionAgentPort {
   private readonly graph;
+  private readonly proposalContext = new AsyncLocalStorage<{ proposal?: ManualTradeProposal }>();
 
   constructor(options: LangGraphCloudflareAgentOptions) {
-    const tools = createReadOnlyCompanionTools(options.getSnapshot, options.marketData);
+    const tools = createReadOnlyCompanionTools(
+      options.getSnapshot,
+      options.marketData,
+      options.proposalBook,
+      (proposal) => {
+        const context = this.proposalContext.getStore();
+        if (context) context.proposal = proposal;
+      },
+    );
     const model = new ChatOpenAI({
       apiKey: options.apiToken,
       model: options.model,
@@ -60,17 +76,27 @@ export class LangGraphCloudflareAgent implements CompanionAgentPort {
   }
 
   async answer(message: string, history: CompanionMessage[]) {
-    const messages: BaseMessage[] = history.slice(-10).map((item) =>
-      item.role === 'user' ? new HumanMessage(item.content) : new AIMessage(item.content),
-    );
-    messages.push(new HumanMessage(message));
-    const result = await this.graph.invoke({ messages }, { recursionLimit: 8 });
-    const response = result.messages.at(-1);
-    return contentAsText(response?.content) || 'I could not produce a plain-language summary. Please try a narrower question.';
+    return this.proposalContext.run({}, async () => {
+      const messages: BaseMessage[] = history.slice(-10).map((item) =>
+        item.role === 'user' ? new HumanMessage(item.content) : new AIMessage(item.content),
+      );
+      messages.push(new HumanMessage(message));
+      const result = await this.graph.invoke({ messages }, { recursionLimit: 8 });
+      const response = result.messages.at(-1);
+      return {
+        content: contentAsText(response?.content) || 'I could not produce a plain-language summary. Please try a narrower question.',
+        tradeProposal: this.proposalContext.getStore()?.proposal,
+      };
+    });
   }
 }
 
-export function createReadOnlyCompanionTools(getSnapshot: () => TradingSnapshot, marketData: MarketDataPort) {
+export function createReadOnlyCompanionTools(
+  getSnapshot: () => TradingSnapshot,
+  marketData: MarketDataPort,
+  proposalBook?: ManualTradeProposalBook,
+  onPrepared?: (proposal: ManualTradeProposal) => void,
+) {
   const getTradingSession = tool(
     async () => {
       const snapshot = getSnapshot();
@@ -131,6 +157,25 @@ export function createReadOnlyCompanionTools(getSnapshot: () => TradingSnapshot,
     },
   );
 
+  if (proposalBook) {
+    const prepareSpotTrade = tool(
+      async (input) => {
+        const proposal = proposalBook.prepare(input);
+        onPrepared?.(proposal);
+        return JSON.stringify(proposal);
+      },
+      {
+        name: 'prepare_spot_trade',
+        description: 'Prepare a non-executing Binance Spot trade proposal. Use only when user clearly asks to buy, sell, swap, or convert. Amount is expressed in source coin and may be a positive number or “all”. Buy-all uses USDT as source; sell-all uses USDT as destination. This tool never places an order.',
+        schema: z.object({
+          fromAsset: z.string().trim().regex(/^[A-Za-z0-9]{2,10}$/).describe('Coin being spent or sold, such as USDT or BTC.'),
+          toAsset: z.string().trim().regex(/^[A-Za-z0-9]{2,10}$/).describe('Coin user wants to receive, such as BTC or USDT.'),
+          amount: z.union([z.string().trim().min(1).max(30), z.number().positive()]).describe('Amount in source coin, or all/all in/everything/100%.'),
+        }),
+      },
+    );
+    return [getTradingSession, getMarketWatch, explainRiskSettings, prepareSpotTrade];
+  }
   return [getTradingSession, getMarketWatch, explainRiskSettings];
 }
 

@@ -62,7 +62,7 @@ describe('CompanionService', () => {
   });
 
   it('uses configured read-only agent for on-demand and proactive explanations', async () => {
-    const agent = { answer: vi.fn(async () => 'Observed status only; no action taken.') };
+    const agent = { answer: vi.fn(async () => ({ content: 'Observed status only; no action taken.' })) };
     const service = createCompanionService({
       getSnapshot: () => snapshotFixture,
       agent,
