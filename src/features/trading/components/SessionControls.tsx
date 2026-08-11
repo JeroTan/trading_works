@@ -52,7 +52,7 @@ export function SessionControls({ snapshot, pending, displayCurrency, displayRat
   const handleControl = () => {
     if (mainnetLive && !running) {
       const confirmed = window.confirm(
-        'Start LIVE Binance trading? Real Spot market orders can lose money. Withdrawals remain unused.',
+        'Start automatic trading with REAL MONEY? Binance can buy and sell coins, and you can lose money. The app cannot withdraw money.',
       );
       if (!confirmed) return;
     }
@@ -73,31 +73,31 @@ export function SessionControls({ snapshot, pending, displayCurrency, displayRat
           />
           <h1 id="session-heading" className="text-lg font-semibold tracking-tight">
             {mainnetReadOnly
-              ? mainnetConnected ? 'Production account connected' : 'Production account unavailable'
+              ? mainnetConnected ? 'Binance account connected' : 'Binance account unavailable'
               : snapshot.status === 'halted'
-                ? mainnetLive ? 'Live session halted' : 'Session halted'
+                ? mainnetLive ? 'Real-money trading stopped' : 'Automatic trading stopped'
                 : mainnetLive
-                  ? running ? 'Live automation running' : 'Live automation paused'
-                  : running ? 'Automation running' : 'Automation paused'}
+                  ? running ? 'Automatic trading is on' : 'Automatic trading is off'
+                  : running ? 'Automatic trading is on' : 'Automatic trading is off'}
           </h1>
           <span className="rounded-full border border-line px-2 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-            {mainnetReadOnly ? 'MAINNET · READ ONLY' : mainnetLive ? 'LIVE · REAL MONEY' : snapshot.executionMode}
+            {mainnetReadOnly ? 'READ ONLY' : mainnetLive ? 'REAL MONEY' : snapshot.executionMode === 'testnet' ? 'TEST MONEY' : 'SIMULATED'}
           </span>
         </div>
         <p className="mt-1 max-w-2xl text-sm leading-6 text-ink-muted">
           {mainnetReadOnly
-            ? 'Live Binance balances are visible. Production order execution is locked in this mode.'
+            ? 'Your real Binance money is visible, but the app cannot buy or sell in this mode.'
             : snapshot.status === 'halted'
               ? closingAfterHalt
-                ? `${snapshot.haltReason ?? 'Loss Limit reached.'} Retrying exits until all positions close.`
-                : snapshot.haltReason ?? 'Loss Limit halted this session.'
+                ? `${plainHaltReason(snapshot.haltReason)} The app keeps trying to sell coins it still holds.`
+                : plainHaltReason(snapshot.haltReason)
               : mainnetLive
-                ? 'Real Binance Spot market orders are enabled after confirmation. Pausing blocks buys while managed risk exits continue.'
+                ? 'Real Binance buys and sells are allowed after confirmation. Turning automation off blocks new buys while safety sells continue.'
                 : running
-                  ? 'Checking eligible markets on the configured cadence. Loss Limit closes positions and halts entries.'
+                  ? 'Checking coin prices. The stop-after-losing limit sells held coins and blocks new buys.'
                   : snapshot.positions.length > 0
-                    ? 'New entries are paused. Stop Loss, Take Profit, trailing exits, and Loss Limit protection remain active.'
-                    : 'Review risk settings, then start when ready.'}
+                    ? 'New buys are off. Safety sells and profit-taking rules remain on for coins already held.'
+                    : 'Review money and safety settings, then start when ready.'}
         </p>
       </div>
 
@@ -109,12 +109,12 @@ export function SessionControls({ snapshot, pending, displayCurrency, displayRat
             className="flex min-h-12 min-w-40 cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface-soft px-5 text-sm font-bold text-ink-muted opacity-80"
           >
             <LockKeyhole aria-hidden="true" className="size-4" />
-            Trading locked
+            Buying and selling locked
           </button>
         ) : (
           <>
             <fieldset disabled={pending} className="min-w-40">
-              <legend className="mb-1.5 text-xs font-semibold text-ink-muted">Position size</legend>
+              <legend className="mb-1.5 text-xs font-semibold text-ink-muted">Money used for each buy</legend>
               <div className="grid min-h-12 grid-cols-2 rounded-xl border border-line bg-app-bg p-1">
                 {(['fixed', 'dynamic'] as const).map((mode) => (
                   <label key={mode} className="cursor-pointer">
@@ -126,8 +126,8 @@ export function SessionControls({ snapshot, pending, displayCurrency, displayRat
                       onChange={() => void onConfiguration({ positionSizingMode: mode })}
                       className="peer sr-only"
                     />
-                    <span className="grid min-h-10 place-items-center rounded-lg px-3 text-xs font-semibold capitalize text-ink-muted transition-colors peer-checked:bg-surface-soft peer-checked:text-ink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-brand">
-                      {mode}
+                    <span className="grid min-h-10 place-items-center rounded-lg px-3 text-xs font-semibold text-ink-muted transition-colors peer-checked:bg-surface-soft peer-checked:text-ink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-brand">
+                      {mode === 'fixed' ? 'Same amount' : 'Adjust with balance'}
                     </span>
                   </label>
                 ))}
@@ -136,7 +136,7 @@ export function SessionControls({ snapshot, pending, displayCurrency, displayRat
             <label className="block min-w-40">
               <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
                 <Banknote aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
-                Trade amount
+                Money per buy
               </span>
               <span className={`flex min-h-12 items-center rounded-xl border border-line bg-app-bg px-3 focus-within:border-brand ${snapshot.configuration.positionSizingMode === 'dynamic' ? 'opacity-75' : ''}`}>
                 <input
@@ -157,14 +157,14 @@ export function SessionControls({ snapshot, pending, displayCurrency, displayRat
               </span>
               <span id="trade-amount-help" className="sr-only">
                 {snapshot.configuration.positionSizingMode === 'dynamic'
-                  ? `One third of current cash. Binance minimum may raise the final Order without exceeding the ${snapshot.configuration.orderSize.toFixed(2)} USDT ceiling.`
-                  : `Stored and executed as ${snapshot.configuration.orderSize.toFixed(2)} USDT.`}
+                  ? `Uses one third of money ready to trade. Binance minimum may raise the amount, but never above ${snapshot.configuration.orderSize.toFixed(2)} USDT.`
+                  : `Each buy uses ${snapshot.configuration.orderSize.toFixed(2)} USDT.`}
               </span>
             </label>
             <label className="block min-w-36">
               <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
                 <AlertTriangle aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
-                Loss Limit
+                Stop after losing
               </span>
               <span className="flex min-h-12 items-center rounded-xl border border-line bg-app-bg px-3 focus-within:border-brand">
                 <input
@@ -182,7 +182,7 @@ export function SessionControls({ snapshot, pending, displayCurrency, displayRat
                 />
                 <span className="ml-1 text-sm text-ink-muted">%</span>
               </span>
-              <span id="loss-limit-help" className="sr-only">Halts entire session after this equity loss.</span>
+              <span id="loss-limit-help" className="sr-only">Stops new buys and sells held coins after this total loss.</span>
             </label>
             <button
               type="button"
@@ -204,18 +204,25 @@ export function SessionControls({ snapshot, pending, displayCurrency, displayRat
                 <Play aria-hidden="true" className="size-4 fill-current" />
               )}
               {closingAfterHalt
-                ? 'Closing positions…'
+                ? 'Selling held coins…'
                 : pending
                   ? 'Updating…'
                   : running
-                    ? 'Pause trading'
+                    ? 'Turn off automatic trading'
                     : snapshot.status === 'halted'
-                      ? mainnetLive ? 'Start new live session' : 'Start new session'
-                      : mainnetLive ? 'Start live trading' : 'Start trading'}
+                      ? mainnetLive ? 'Start again with real money' : 'Start again'
+                      : mainnetLive ? 'Start using real money' : 'Start automatic trading'}
             </button>
           </>
         )}
       </div>
     </section>
   );
+}
+
+function plainHaltReason(reason: string | null) {
+  return (reason ?? 'A safety limit stopped automatic trading.')
+    .replaceAll('Loss Limit', 'Stop-after-losing limit')
+    .replaceAll('Positions', 'coins held')
+    .replaceAll('positions', 'coins held');
 }

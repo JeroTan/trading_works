@@ -1,6 +1,9 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HOST = '127.0.0.1';
@@ -14,12 +17,16 @@ const ASTRO_ENV_KEYS = [
   'CLOUDFLARE_ACCOUNT_ID',
   'CLOUDFLARE_AI_MODEL',
   'CLOUDFLARE_API_TOKEN',
+  'SHADOW_PULLBACK_COST_BPS',
+  'TRADING_RUNTIME_DB_PATH',
 ];
 
 const port = await findAvailablePort();
+const temporaryDirectory = await mkdtemp(join(tmpdir(), 'trading-works-env-'));
 const childEnv = { ...process.env };
 for (const key of ASTRO_ENV_KEYS) delete childEnv[key];
 childEnv.ASTRO_DEV_BACKGROUND = '1';
+childEnv.TRADING_RUNTIME_DB_PATH = join(temporaryDirectory, 'runtime.sqlite');
 
 const astroCli = fileURLToPath(new URL('../node_modules/astro/bin/astro.mjs', import.meta.url));
 const child = spawn(
@@ -41,12 +48,27 @@ try {
   assert(status.configured === true, `expected configured=true, received ${String(status.configured)}`);
   assert(status.model === '@cf/openai/gpt-oss-120b', `unexpected model ${String(status.model)}`);
   assert(status.reviewIntervalMs === 60_000, `unexpected review interval ${String(status.reviewIntervalMs)}`);
+  const research = await fetchJson(`http://${HOST}:${port}/api/strategy-research/pullback`);
+  assert(research.costBps === 42, `unexpected strategy-test cost ${String(research.costBps)}`);
+  const rejectedUpdate = await fetch(`http://${HOST}:${port}/api/strategy-research/pullback`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: false, unexpected: true }),
+  });
+  assert(rejectedUpdate.status === 400, `unexpected invalid strategy-test update status ${rejectedUpdate.status}`);
+  const disabledResearch = await fetchJson(`http://${HOST}:${port}/api/strategy-research/pullback`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: false }),
+  });
+  assert(disabledResearch.enabled === false, 'strategy-test Off setting was not saved');
   console.log('Astro .env runtime boundary: passed');
 } catch (error) {
   const diagnostic = output.trim().slice(-4_000);
   throw new Error(`${error instanceof Error ? error.message : String(error)}\n${diagnostic}`.trim());
 } finally {
   await stopChild(child);
+  await rm(temporaryDirectory, { recursive: true, force: true });
 }
 
 async function waitForStatus(url) {
@@ -66,6 +88,12 @@ async function waitForStatus(url) {
   }
 
   throw new Error(`status endpoint did not become ready: ${lastError instanceof Error ? lastError.message : 'timeout'}`);
+}
+
+async function fetchJson(url, init) {
+  const response = await fetch(url, init);
+  if (!response.ok) throw new Error(`endpoint returned HTTP ${response.status}`);
+  return response.json();
 }
 
 function findAvailablePort() {

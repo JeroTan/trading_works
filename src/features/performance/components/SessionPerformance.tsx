@@ -27,20 +27,20 @@ export function SessionPerformance({ snapshot, formatDisplay }: SessionPerforman
   const lossUsedPercent = lossBudget > 0 ? Math.min(100, lossUsed / lossBudget * 100) : 0;
   const remainingLossBudget = Math.max(0, lossBudget - lossUsed);
   const resultLabel = snapshot.startedAt
-    ? tone === 'positive' ? 'Session profit' : tone === 'negative' ? 'Session loss' : 'Session unchanged'
-    : 'No Session result yet';
+    ? tone === 'positive' ? 'Profit since start' : tone === 'negative' ? 'Loss since start' : 'No change since start'
+    : 'No result yet';
   const directionLabel = snapshot.startedAt
-    ? tone === 'positive' ? 'Up since Session start' : tone === 'negative' ? 'Down since Session start' : 'No change since Session start'
-    : 'Start Trading Session to begin tracking revenue.';
+    ? tone === 'positive' ? 'Profit: up since start' : tone === 'negative' ? 'Loss: down since start' : 'No change since start'
+    : 'Start automatic trading to begin tracking.';
   const ResultIcon = tone === 'positive' ? ArrowUpRight : tone === 'negative' ? ArrowDownRight : Minus;
 
   return (
     <div className="space-y-3">
       <header className="panel flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div>
-          <p className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-faint">Performance</p>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">Session revenue</h1>
-          <p className="mt-1 text-sm leading-6 text-ink-muted">Net profit or loss from current equity compared with equity when this Trading Session started.</p>
+          <p className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-faint">Results</p>
+          <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">Profit or loss since start</h1>
+          <p className="mt-1 text-sm leading-6 text-ink-muted">Compares your money now with the amount you had when automatic trading started.</p>
         </div>
         <SessionState snapshot={snapshot} />
       </header>
@@ -77,7 +77,7 @@ export function SessionPerformance({ snapshot, formatDisplay }: SessionPerforman
             <div className="flex items-start gap-3">
               <Clock3 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-faint" strokeWidth={1.8} />
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.1em] text-ink-faint">Tracking period</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.1em] text-ink-faint">Tracking started</p>
                 {snapshot.startedAt ? (
                   <time dateTime={snapshot.startedAt} className="mt-1 block text-sm font-semibold text-ink">
                     Since {formatStartedAt(snapshot.startedAt)}
@@ -89,13 +89,13 @@ export function SessionPerformance({ snapshot, formatDisplay }: SessionPerforman
             </div>
             <div className="mt-5 border-t border-line pt-5">
               <div className="flex items-center justify-between gap-4 text-xs">
-                <span className="font-semibold text-ink-muted">Loss guardrail used</span>
+                <span className="font-semibold text-ink-muted">Stop-after-losing limit used</span>
                 <span className="numbers font-mono font-semibold text-ink">{lossUsedPercent.toFixed(2)}%</span>
               </div>
               <div
                 className="mt-2 h-2 overflow-hidden rounded-full bg-app-bg"
                 role="progressbar"
-                aria-label="Loss guardrail used"
+                aria-label="Stop-after-losing limit used"
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Number(lossUsedPercent.toFixed(2))}
@@ -104,28 +104,28 @@ export function SessionPerformance({ snapshot, formatDisplay }: SessionPerforman
               </div>
               <p className="mt-2 text-xs leading-5 text-ink-faint">
                 {snapshot.startedAt
-                  ? `${formatDisplay(remainingLossBudget)} remains before ${snapshot.configuration.lossLimitPercent}% Loss Limit.`
-                  : 'Loss Limit begins when Trading Session starts.'}
+                  ? `${formatDisplay(remainingLossBudget)} remains before trading stops at a ${snapshot.configuration.lossLimitPercent}% loss.`
+                  : 'This safety limit begins when automatic trading starts.'}
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Session performance breakdown">
-        <MetricCard label="Starting equity" value={formatDisplay(snapshot.startingEquity)} detail="Session baseline" icon={WalletCards} />
-        <MetricCard label="Current equity" value={formatDisplay(snapshot.equity)} detail="Cash plus open Positions" icon={CircleDollarSign} />
-        <MetricCard label="Realized P&L" value={formatSignedAmount(snapshot.realizedPnl, formatDisplay)} detail="Closed Positions" icon={Activity} tone={toneOf(snapshot.realizedPnl)} />
-        <MetricCard label="Open-position P&L" value={formatSignedAmount(unrealizedPnl, formatDisplay)} detail={`${snapshot.positions.length} open of ${snapshot.configuration.maxOpenPositions}`} icon={ArrowUpRight} tone={toneOf(unrealizedPnl)} />
+      <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Profit and loss breakdown">
+        <MetricCard label="Money at start" value={formatDisplay(snapshot.startingEquity)} detail="Starting amount" icon={WalletCards} />
+        <MetricCard label="Your money now" value={formatDisplay(snapshot.equity)} detail="Cash plus coins still held" icon={CircleDollarSign} />
+        <MetricCard label="Finished-trade profit or loss" value={formatSignedAmount(snapshot.realizedPnl, formatDisplay)} detail="From coins already sold" icon={Activity} tone={toneOf(snapshot.realizedPnl)} />
+        <MetricCard label="Held-coin profit or loss" value={formatSignedAmount(unrealizedPnl, formatDisplay)} detail={`${snapshot.positions.length} coin${snapshot.positions.length === 1 ? '' : 's'} still held`} icon={ArrowUpRight} tone={toneOf(unrealizedPnl)} />
       </section>
 
       <section className="panel p-4 sm:p-5" aria-labelledby="calculation-heading">
         <div className="flex items-start gap-3">
           <ShieldAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-ink-faint" strokeWidth={1.7} />
           <div>
-            <h2 id="calculation-heading" className="text-sm font-semibold">How revenue is calculated</h2>
+            <h2 id="calculation-heading" className="text-sm font-semibold">How this number is calculated</h2>
             <p className="mt-1 max-w-3xl text-sm leading-6 text-ink-muted">
-              Session P&amp;L equals current equity minus starting equity. It includes profit or loss already realized from closed Positions and the latest marked value of open Positions. Deposits made after Session start are not trading revenue.
+              Your money now minus your money at the start. This includes coins already sold and the latest value of coins still held. Money added later is not counted as trading profit.
             </p>
           </div>
         </div>
@@ -136,10 +136,10 @@ export function SessionPerformance({ snapshot, formatDisplay }: SessionPerforman
 
 function SessionState({ snapshot }: { snapshot: TradingSnapshot }) {
   const label = snapshot.status === 'running'
-    ? 'Live updates active'
+    ? 'Automatic trading is on'
     : snapshot.status === 'halted'
-      ? 'Trading halted'
-      : snapshot.startedAt ? 'Session paused' : 'Waiting for first Session';
+      ? 'Trading stopped by a safety limit'
+      : snapshot.startedAt ? 'Automatic trading is off' : 'Waiting for first start';
   const dot = snapshot.status === 'running' ? 'bg-positive' : snapshot.status === 'halted' ? 'bg-negative' : 'bg-ink-faint';
   return (
     <p className="flex min-h-10 shrink-0 items-center gap-2 self-start rounded-xl border border-line bg-app-bg px-3 text-xs font-semibold text-ink-muted sm:self-auto">
@@ -161,11 +161,11 @@ function MetricCard({ label, value, detail, icon: Icon, tone = 'neutral' }: Metr
   return (
     <article className="panel min-w-0 p-3 sm:p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-faint">{label}</p>
+        <p className="text-[0.68rem] font-semibold uppercase leading-4 tracking-[0.12em] text-ink-faint">{label}</p>
         <Icon aria-hidden="true" className="size-4 shrink-0 text-ink-faint" strokeWidth={1.7} />
       </div>
       <p className={`numbers mt-2 truncate font-mono text-base font-semibold sm:text-lg ${toneText(tone)}`}>{value}</p>
-      <p className="mt-1 truncate text-xs text-ink-faint">{detail}</p>
+      <p className="mt-1 text-xs leading-5 text-ink-faint">{detail}</p>
     </article>
   );
 }

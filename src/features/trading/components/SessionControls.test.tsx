@@ -17,8 +17,8 @@ describe('SessionControls', () => {
     const confirmation = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     renderControls({ snapshot: snapshot({ executionMode: 'mainnet-live' }), onControl });
 
-    expect(screen.getByText('LIVE · REAL MONEY')).toBeTruthy();
-    const button = screen.getByRole('button', { name: 'Start live trading' });
+    expect(screen.getByText('REAL MONEY')).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Start using real money' });
     fireEvent.click(button);
     expect(onControl).not.toHaveBeenCalled();
     fireEvent.click(button);
@@ -51,16 +51,16 @@ describe('SessionControls', () => {
       }),
     });
 
-    expect((screen.getByRole('button', { name: 'Trading locked' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('MAINNET · READ ONLY')).toBeTruthy();
-    expect(screen.queryByRole('spinbutton', { name: /Loss Limit/i })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Buying and selling locked' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('READ ONLY')).toBeTruthy();
+    expect(screen.queryByRole('spinbutton', { name: /Stop after losing/i })).toBeNull();
   });
 
   it('lets Operator start and pause Trading Session through one control', () => {
     const onControl = vi.fn(async () => undefined);
     const { rerender } = renderControls({ snapshot: snapshot({ status: 'paused' }), onControl });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start trading' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start automatic trading' }));
     expect(onControl).toHaveBeenLastCalledWith('start');
 
     rerender(
@@ -73,14 +73,14 @@ describe('SessionControls', () => {
         onConfiguration={vi.fn(async () => undefined)}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Pause trading' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off automatic trading' }));
     expect(onControl).toHaveBeenLastCalledWith('pause');
   });
 
   it('commits a valid Loss Limit and restores invalid input', () => {
     const onConfiguration = vi.fn(async () => undefined);
     renderControls({ onConfiguration });
-    const input = screen.getByRole('spinbutton', { name: /Loss Limit/i }) as HTMLInputElement;
+    const input = screen.getByRole('spinbutton', { name: /Stop after losing/i }) as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: '0.4' } });
     fireEvent.blur(input);
@@ -95,7 +95,7 @@ describe('SessionControls', () => {
   it('edits Fixed Trade amount in selected display currency and stores USDT', () => {
     const onConfiguration = vi.fn(async () => undefined);
     renderControls({ displayCurrency: 'PHP', displayRate: 60, onConfiguration });
-    const input = screen.getByRole('spinbutton', { name: /Trade amount/i }) as HTMLInputElement;
+    const input = screen.getByRole('spinbutton', { name: /Money per buy/i }) as HTMLInputElement;
 
     expect(input.value).toBe('6000.00');
     fireEvent.change(input, { target: { value: '7200' } });
@@ -115,11 +115,11 @@ describe('SessionControls', () => {
       displayRate: 60,
       onConfiguration,
     });
-    const input = screen.getByRole('spinbutton', { name: /Trade amount/i }) as HTMLInputElement;
+    const input = screen.getByRole('spinbutton', { name: /Money per buy/i }) as HTMLInputElement;
 
     expect(input.value).toBe('411.00');
     expect(input.readOnly).toBe(true);
-    fireEvent.click(screen.getByRole('radio', { name: 'fixed' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Same amount' }));
     expect(onConfiguration).toHaveBeenCalledWith({ positionSizingMode: 'fixed' });
   });
 
@@ -132,9 +132,9 @@ describe('SessionControls', () => {
       }),
     });
 
-    const button = screen.getByRole('button', { name: 'Closing positions…' }) as HTMLButtonElement;
+    const button = screen.getByRole('button', { name: 'Selling held coins…' }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    expect(screen.getByText(/Retrying exits until all positions close/i)).toBeTruthy();
+    expect(screen.getByText(/keeps trying to sell coins it still holds/i)).toBeTruthy();
   });
 
   it('labels a halted live session without implying automation is merely paused', () => {
@@ -146,8 +146,8 @@ describe('SessionControls', () => {
       }),
     });
 
-    expect(screen.getByRole('heading', { name: 'Live session halted' })).toBeTruthy();
-    expect(screen.getByText('Loss Limit reached (5.00%).')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Real-money trading stopped' })).toBeTruthy();
+    expect(screen.getByText('Stop-after-losing limit reached (5.00%).')).toBeTruthy();
   });
 });
 

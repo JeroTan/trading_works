@@ -13,11 +13,11 @@ describe('StrategyPanel', () => {
     const onUpdate = vi.fn(async () => undefined);
     render(<StrategyPanel configuration={configuration()} pending={false} onUpdate={onUpdate} />);
 
-    expect((screen.getByRole('checkbox', { name: /Coins to scan/i }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText('Automatically scan all eligible markets')).toBeTruthy();
+    expect((screen.getByRole('checkbox', { name: /Coins the bot watches/i }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText('Watch many coins automatically')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'BTC' }).matches(':disabled')).toBe(true);
 
-    fireEvent.click(screen.getByRole('checkbox', { name: /Coins to scan/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Coins the bot watches/i }));
     expect(onUpdate).toHaveBeenCalledWith({ autoUniverse: false });
   });
 
@@ -42,19 +42,19 @@ describe('StrategyPanel', () => {
     const onUpdate = vi.fn(async () => undefined);
     render(<StrategyPanel configuration={configuration()} pending={false} onUpdate={onUpdate} />);
 
-    fireEvent.change(screen.getByRole('combobox', { name: /Payout destination/i }), {
+    fireEvent.change(screen.getByRole('combobox', { name: /Where money stays/i }), {
       target: { value: 'gcash' },
     });
 
     expect(onUpdate).toHaveBeenCalledWith({ payoutDestination: 'gcash' });
-    expect(screen.getByText(/real transfers stay disabled/i)).toBeTruthy();
+    expect(screen.getByText(/does not move money/i)).toBeTruthy();
   });
 
   it('commits valid strategy details and restores out-of-range input', () => {
     const onUpdate = vi.fn(async () => undefined);
     render(<StrategyPanel configuration={configuration()} pending={false} onUpdate={onUpdate} />);
-    fireEvent.click(screen.getByText('Strategy details'));
-    const input = screen.getByRole('spinbutton', { name: /Move trigger/i }) as HTMLInputElement;
+    fireEvent.click(screen.getByText('How automatic trading works'));
+    const input = screen.getByRole('spinbutton', { name: /Price jump needed/i }) as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: '0' } });
     fireEvent.blur(input);

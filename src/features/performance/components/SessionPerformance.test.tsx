@@ -24,11 +24,11 @@ describe('SessionPerformance', () => {
       />,
     );
 
-    const result = screen.getByRole('status', { name: 'Session profit' });
+    const result = screen.getByRole('status', { name: 'Profit since start' });
     expect(result.textContent).toContain('+1.50 USDT');
     expect(result.textContent).toContain('+7.50%');
     expect(result.className).toContain('text-positive');
-    expect(screen.getByText('Up since Session start')).toBeTruthy();
+    expect(screen.getByText('Profit: up since start')).toBeTruthy();
     expect(screen.getByText('+1.00 USDT')).toBeTruthy();
     expect(screen.getByText('+0.50 USDT')).toBeTruthy();
   });
@@ -47,12 +47,12 @@ describe('SessionPerformance', () => {
       />,
     );
 
-    const result = screen.getByRole('status', { name: 'Session loss' });
+    const result = screen.getByRole('status', { name: 'Loss since start' });
     expect(result.textContent).toContain('−0.75 USDT');
     expect(result.textContent).toContain('−3.75%');
     expect(result.className).toContain('text-negative');
-    expect(screen.getByText('Down since Session start')).toBeTruthy();
-    expect(screen.getByText('Loss guardrail used')).toBeTruthy();
+    expect(screen.getByText('Loss: down since start')).toBeTruthy();
+    expect(screen.getByText('Stop-after-losing limit used')).toBeTruthy();
     expect(screen.getByText('75.00%')).toBeTruthy();
   });
 
@@ -64,8 +64,8 @@ describe('SessionPerformance', () => {
       />,
     );
 
-    expect(screen.getByRole('status', { name: 'No Session result yet' }).textContent).toContain('0.00 USDT');
-    expect(screen.getByText('Start Trading Session to begin tracking revenue.')).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'No result yet' }).textContent).toContain('0.00 USDT');
+    expect(screen.getByText('Start automatic trading to begin tracking.')).toBeTruthy();
   });
 });
 

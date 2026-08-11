@@ -21,15 +21,15 @@ describe('AccountSummary', () => {
       />,
     );
 
-    expect(screen.getByText('Total portfolio value')).toBeTruthy();
+    expect(screen.getByText('Your money now')).toBeTruthy();
     expect(screen.getByText('$14.85')).toBeTruthy();
-    expect(screen.getByText('Cash $12.35 · Positions $2.50')).toBeTruthy();
-    expect(screen.getByText('Available USDT cash')).toBeTruthy();
+    expect(screen.getByText('Cash $12.35 · Coins held $2.50')).toBeTruthy();
+    expect(screen.getByText('Money ready to trade')).toBeTruthy();
     expect(screen.getByText('12.34567890 USDT')).toBeTruthy();
     expect(screen.getByText('0.00000000 USDT')).toBeTruthy();
-    expect(screen.getByText('Session revenue')).toBeTruthy();
+    expect(screen.getByText('Profit or loss since start')).toBeTruthy();
     expect(screen.getByText('+$1.25').classList.contains('text-positive')).toBe(true);
-    expect(screen.getByText('Up +6.25% since start')).toBeTruthy();
+    expect(screen.getByText('Profit: up +6.25% since start')).toBeTruthy();
     expect(screen.queryByText(/1,000/)).toBeNull();
     expect(screen.queryByText('App mainnet mode')).toBeNull();
   });
@@ -73,7 +73,7 @@ describe('AccountSummary', () => {
     );
 
     expect(screen.getByText('−$0.50').classList.contains('text-negative')).toBe(true);
-    expect(screen.getByText('Down −2.50% since start')).toBeTruthy();
+    expect(screen.getByText('Loss: down −2.50% since start')).toBeTruthy();
   });
 
   it('explains when session revenue tracking has not started', () => {
@@ -89,7 +89,7 @@ describe('AccountSummary', () => {
     );
 
     expect(screen.getByText('$0.00').classList.contains('text-ink')).toBe(true);
-    expect(screen.getByText('Starts with Trading Session')).toBeTruthy();
+    expect(screen.getByText('Tracking starts with automatic trading')).toBeTruthy();
   });
 });
 

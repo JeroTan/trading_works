@@ -9,6 +9,14 @@ import { SqliteTradingRepository } from '@/server/modules/trading/adapters/sqlit
 import { createAccountObservationService, type AccountObservationService } from '@/server/modules/trading/application/account-observation-service';
 import { createTradingEngine, type TradingEngine } from '@/server/modules/trading/application/trading-engine';
 import type { MarketDataPort } from '@/server/modules/trading/ports/market-data';
+import { BinancePullbackResearchMarketDataAdapter } from '@/server/modules/strategy-research/adapters/binance-pullback-research-market-data';
+import { NodePullbackResearchScheduler } from '@/server/modules/strategy-research/adapters/node-pullback-research-scheduler';
+import { SqlitePullbackResearchRepository } from '@/server/modules/strategy-research/adapters/sqlite-pullback-research-repository';
+import {
+  createPullbackResearchService,
+  createUnavailablePullbackResearchService,
+  type PullbackResearchService,
+} from '@/server/modules/strategy-research/application/pullback-research-service';
 
 import { readRuntimeEnvironment } from './runtime-environment';
 
@@ -16,6 +24,7 @@ export interface TradingRuntime {
   engine: TradingEngine;
   marketData: MarketDataPort;
   accountObservation: AccountObservationService | null;
+  pullbackResearch: PullbackResearchService;
 }
 
 const runtimeGlobal = globalThis as typeof globalThis & {
@@ -29,8 +38,9 @@ export function getTradingRuntime() {
 
 function createTradingRuntime(): TradingRuntime {
   const marketData = new BinanceMarketDataAdapter();
-  const { executionMode, apiKey, apiSecret, liveMaxOrderUsdt } = readRuntimeEnvironment().trading;
-  const repository = new SqliteTradingRepository();
+  const environment = readRuntimeEnvironment();
+  const { executionMode, apiKey, apiSecret, liveMaxOrderUsdt, runtimeDbPath } = environment.trading;
+  const repository = new SqliteTradingRepository({ path: runtimeDbPath });
   const execution =
     executionMode === 'testnet'
       ? new BinanceTestnetExecutionAdapter({
@@ -66,5 +76,24 @@ function createTradingRuntime(): TradingRuntime {
     scheduler: new NodeScheduler(),
     stateRepository: repository,
   });
-  return { engine, marketData, accountObservation };
+  let pullbackResearch: PullbackResearchService;
+  try {
+    pullbackResearch = createPullbackResearchService({
+      marketData: new BinancePullbackResearchMarketDataAdapter(),
+      repository: new SqlitePullbackResearchRepository({ path: runtimeDbPath }),
+      scheduler: new NodePullbackResearchScheduler(),
+      costBps: environment.strategyResearch.costBps,
+      getUniverse: () => {
+        const configuration = engine.snapshot().configuration;
+        return {
+          autoUniverse: configuration.autoUniverse,
+          watchlist: [...configuration.watchlist],
+        };
+      },
+    });
+  } catch {
+    pullbackResearch = createUnavailablePullbackResearchService(environment.strategyResearch.costBps);
+  }
+  pullbackResearch.ensureStarted();
+  return { engine, marketData, accountObservation, pullbackResearch };
 }

@@ -55,7 +55,7 @@ describe('PriceChart', () => {
     fireEvent.click(screen.getByRole('button', { name: '5m' }));
     expect(onInterval).toHaveBeenCalledWith('5m');
 
-    fireEvent.click(screen.getByText('Accessible price table'));
+    fireEvent.click(screen.getByText('Price list for screen readers'));
     expect(screen.getByRole('table')).toBeTruthy();
     expect(screen.getAllByRole('row')).toHaveLength(3);
   });
@@ -63,7 +63,7 @@ describe('PriceChart', () => {
   it('shows loading state while candle data is unavailable', () => {
     render(<PriceChart symbol="BTCUSDT" interval="1m" candles={[]} onInterval={vi.fn()} />);
 
-    expect(screen.getByText(/Loading Binance candlesticks/i)).toBeTruthy();
+    expect(screen.getByText(/Loading price chart from Binance/i)).toBeTruthy();
   });
 });
 

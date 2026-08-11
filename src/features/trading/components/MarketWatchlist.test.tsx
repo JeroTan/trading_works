@@ -22,7 +22,7 @@ describe('MarketWatchlist', () => {
       />,
     );
 
-    expect(screen.getByText('2 min directed range')).toBeTruthy();
+    expect(screen.getByText('Price move over 2 min')).toBeTruthy();
     expect(screen.getByRole('button', { name: /BTC \/ USDT/i }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('+2.50%')).toBeTruthy();
     expect(screen.getByText('-1.25%')).toBeTruthy();
@@ -34,7 +34,7 @@ describe('MarketWatchlist', () => {
   it('keeps a clear loading state before Binance observations arrive', () => {
     render(<MarketWatchlist quotes={[]} selectedSymbol="BTCUSDT" lookbackMinutes={5} onSelect={vi.fn()} />);
 
-    expect(screen.getByText(/Loading public Binance markets/i)).toBeTruthy();
+    expect(screen.getByText(/Loading coin prices from Binance/i)).toBeTruthy();
   });
 });
 

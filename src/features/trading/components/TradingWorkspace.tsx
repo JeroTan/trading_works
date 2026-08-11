@@ -1,4 +1,4 @@
-import { AlertCircle, BriefcaseBusiness, CircleDollarSign, RefreshCw, TrendingUp, WalletCards } from 'lucide-react';
+import { AlertCircle, ArrowDownRight, ArrowUpRight, BriefcaseBusiness, CircleDollarSign, Minus, RefreshCw, WalletCards } from 'lucide-react';
 
 import { useDisplayCurrency } from '@/features/display-currency/display-currency';
 
@@ -20,8 +20,8 @@ export function TradingWorkspace() {
       <section className="panel grid min-h-[65dvh] place-items-center p-8 text-center" role="alert">
         <div className="max-w-md">
           <AlertCircle aria-hidden="true" className="mx-auto size-7 text-negative" strokeWidth={1.8} />
-          <h1 className="mt-4 text-xl font-semibold">Trading runtime unavailable</h1>
-          <p className="mt-2 text-sm leading-6 text-ink-muted">{workspace.error ?? 'Node server could not start the trading module.'}</p>
+          <h1 className="mt-4 text-xl font-semibold">Automatic trading could not load</h1>
+          <p className="mt-2 text-sm leading-6 text-ink-muted">{workspace.error ?? 'Local app server could not start automatic trading. No order was sent. Try again.'}</p>
           <button type="button" onClick={() => void workspace.retry()} className="mt-5 min-h-11 rounded-xl bg-brand px-4 text-sm font-bold text-app-bg hover:bg-brand-strong">Retry</button>
         </div>
       </section>
@@ -30,6 +30,13 @@ export function TradingWorkspace() {
 
   const snapshot = workspace.snapshot;
   const currentQuote = workspace.quotes.find((quote) => quote.symbol === workspace.selectedSymbol);
+  const moneyChange = snapshot.equity - snapshot.startingEquity;
+  const resultTone = moneyChange > 0 ? 'positive' : moneyChange < 0 ? 'negative' : undefined;
+  const ResultIcon = moneyChange > 0 ? ArrowUpRight : moneyChange < 0 ? ArrowDownRight : Minus;
+  const resultLabel = moneyChange > 0 ? 'Profit since start' : moneyChange < 0 ? 'Loss since start' : 'No change since start';
+  const resultDetail = moneyChange > 0
+    ? `Up +${snapshot.returnPercent.toFixed(2)}%`
+    : moneyChange < 0 ? `Down −${Math.abs(snapshot.returnPercent).toFixed(2)}%` : '0.00%';
 
   return (
     <div className="space-y-3">
@@ -64,11 +71,11 @@ export function TradingWorkspace() {
           startedAt={snapshot.startedAt}
         />
       ) : (
-        <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Session summary">
-          <StatCard label="Portfolio equity" value={format(snapshot.equity)} detail="Session value" icon={CircleDollarSign} />
-          <StatCard label="Session return" value={`${snapshot.returnPercent >= 0 ? '+' : ''}${snapshot.returnPercent.toFixed(2)}%`} tone={snapshot.returnPercent >= 0 ? 'positive' : 'negative'} icon={TrendingUp} />
-          <StatCard label="Session cash" value={format(snapshot.cashBalance)} detail={snapshot.executionMode === 'paper' ? 'Simulated funds' : 'Testnet ledger'} icon={WalletCards} />
-          <StatCard label="Open positions" value={String(snapshot.positions.length)} detail={`Max ${snapshot.configuration.maxOpenPositions}`} icon={BriefcaseBusiness} />
+        <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Automatic trading money summary">
+          <StatCard label="Your money now" value={format(snapshot.equity)} detail="Cash plus coins held" icon={CircleDollarSign} />
+          <StatCard label={resultLabel} value={formatSignedMoney(moneyChange, format)} detail={resultDetail} tone={resultTone} icon={ResultIcon} />
+          <StatCard label="Money ready to trade" value={format(snapshot.cashBalance)} detail={snapshot.executionMode === 'paper' ? 'Simulated money' : 'Binance test money'} icon={WalletCards} />
+          <StatCard label="Coins currently held" value={String(snapshot.positions.length)} detail={`Safety maximum ${snapshot.configuration.maxOpenPositions}`} icon={BriefcaseBusiness} />
         </section>
       )}
 
@@ -86,17 +93,25 @@ export function TradingWorkspace() {
             <section className="panel p-4" aria-labelledby="activity-heading">
               <div className="grid gap-5 lg:grid-cols-2">
                 <div>
-                  <h2 className="text-sm font-semibold">Open positions</h2>
+                  <h2 className="text-sm font-semibold">Coins currently held</h2>
                   {snapshot.positions.length ? (
                     <ul className="mt-3 space-y-2">
-                      {snapshot.positions.map((position) => (
-                        <li key={position.symbol} className="flex items-center justify-between gap-4 rounded-xl bg-app-bg p-3 text-sm">
-                          <span><span className="font-semibold">{position.symbol.replace('USDT', '')}</span><span className="mt-0.5 block text-xs text-ink-faint">Entry {position.entryPrice.toLocaleString()}</span></span>
-                          <span className={`font-mono text-xs ${position.unrealizedPnlPercent >= 0 ? 'text-positive' : 'text-negative'}`}>{position.unrealizedPnlPercent >= 0 ? '+' : ''}{position.unrealizedPnlPercent.toFixed(2)}%</span>
-                        </li>
-                      ))}
+                      {snapshot.positions.map((position) => {
+                        const hasProfit = position.unrealizedPnl > 0;
+                        const hasLoss = position.unrealizedPnl < 0;
+                        const PositionIcon = hasProfit ? ArrowUpRight : hasLoss ? ArrowDownRight : Minus;
+                        return (
+                          <li key={position.symbol} className="flex items-center justify-between gap-4 rounded-xl bg-app-bg p-3 text-sm">
+                            <span><span className="font-semibold">{position.symbol.replace('USDT', '')}</span><span className="mt-0.5 block text-xs text-ink-faint">Bought near {position.entryPrice.toLocaleString()}</span></span>
+                            <span className={`flex items-center gap-1 font-mono text-xs ${hasProfit ? 'text-positive' : hasLoss ? 'text-negative' : 'text-ink-muted'}`}>
+                              <PositionIcon aria-hidden="true" className="size-3.5" />
+                              {hasProfit ? 'Profit' : hasLoss ? 'Loss' : 'No change'} {formatSignedMoney(position.unrealizedPnl, format)} · {signedPercent(position.unrealizedPnlPercent)}
+                            </span>
+                          </li>
+                        );
+                      })}
                     </ul>
-                  ) : <p className="mt-3 text-sm text-ink-muted">No open positions.</p>}
+                  ) : <p className="mt-3 text-sm text-ink-muted">No coins currently held.</p>}
                 </div>
                 <div>
                   <h2 id="activity-heading" className="text-sm font-semibold">Recent activity</h2>
@@ -117,7 +132,7 @@ export function TradingWorkspace() {
       </div>
 
       <p className="px-1 pt-1 text-center text-xs leading-5 text-ink-faint">
-        Market data: Binance public Spot API. Currency conversion: daily reference rate. Trading can lose money; this app gives no investment advice.
+        Coin prices come from Binance. Currency conversion uses a daily reference rate. Trading can lose money; this app gives no investment advice.
       </p>
     </div>
   );
@@ -135,7 +150,7 @@ function StatCard({ label, value, detail, tone, icon: Icon }: StatCardProps) {
   return (
     <article className="panel min-w-0 p-3 sm:p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-faint">{label}</p>
+        <p className="text-[0.68rem] font-semibold uppercase leading-4 tracking-[0.12em] text-ink-faint">{label}</p>
         <Icon aria-hidden="true" className="size-4 shrink-0 text-ink-faint" strokeWidth={1.7} />
       </div>
       <p className={`mt-2 truncate font-mono text-base font-semibold numbers sm:text-lg ${tone === 'positive' ? 'text-positive' : tone === 'negative' ? 'text-negative' : 'text-ink'}`}>{value}</p>
@@ -156,4 +171,16 @@ function WorkspaceSkeleton() {
       </div>
     </div>
   );
+}
+
+function formatSignedMoney(value: number, format: (value: number) => string) {
+  if (value > 0) return `+${format(value)}`;
+  if (value < 0) return `−${format(Math.abs(value))}`;
+  return format(0);
+}
+
+function signedPercent(value: number) {
+  if (value > 0) return `+${value.toFixed(2)}%`;
+  if (value < 0) return `−${Math.abs(value).toFixed(2)}%`;
+  return '0.00%';
 }
