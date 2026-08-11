@@ -86,6 +86,7 @@ export interface Position {
   stopLossThresholdPercent: number;
   takeProfitThresholdPercent: number;
   trailingStopArmed: boolean;
+  profitGuardArmed?: boolean;
 }
 
 export interface TradingActivity {

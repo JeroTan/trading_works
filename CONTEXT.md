@@ -96,6 +96,10 @@ _Avoid_: Income target
 A step-ratcheted Position exit whose next profit threshold and protective stop advance after price crosses the current Take Profit.
 _Avoid_: Fixed Take Profit, AI exit
 
+**Profit Guard**:
+An early protective exit that arms after a Position gains enough to clear normal price noise, then raises its sell floor above entry before the full Take Profit is reached.
+_Avoid_: Guaranteed profit, break-even guarantee, Trailing Exit
+
 **Auto Universe**:
 All eligible Binance USDT Spot markets that are trading, support MARKET Orders, and pass stablecoin and leveraged-token exclusions.
 _Avoid_: All coins, auto coins

@@ -30,7 +30,7 @@ Bounded-context ownership, model classifications, invariants, and rejected vocab
 
 ## Runtime boundary
 
-`npm run dev` and `npm start` own active scheduling. Closing a browser tab does not stop server work. Local SQLite under `.trading-works/runtime.sqlite` persists configuration, Positions, risk baseline, trailing thresholds, cooldowns, activity, and Order Intents across Node restarts. Restored Entry Automation starts paused; Exit Supervisor and uncertain-Order reconciliation start immediately when managed exposure may exist. Authentication and multi-user isolation remain future work.
+`npm run dev` and `npm start` own active scheduling. Closing a browser tab does not stop server work. Local SQLite under `.trading-works/runtime.sqlite` persists configuration, Positions, risk baseline, profit-protection and trailing thresholds, cooldowns, activity, and Order Intents across Node restarts. Restored Entry Automation starts paused; Exit Supervisor and uncertain-Order reconciliation start immediately when managed exposure may exist. Authentication and multi-user isolation remain future work.
 
 ## Safety boundary
 

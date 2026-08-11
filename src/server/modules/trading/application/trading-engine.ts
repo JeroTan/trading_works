@@ -9,6 +9,7 @@ import {
 } from '../domain/trading-session';
 import {
   advanceTrailingStop,
+  advanceProfitGuard,
   calculateLossLimitDrawdownPercent,
   getPositionExitReason,
   hasReachedLossLimit,
@@ -475,12 +476,12 @@ class InMemoryTradingEngine implements TradingEngine {
       if (!quote) return position;
       const currentValue = position.baseQuantity * quote.price;
       const unrealizedPnl = currentValue - position.quoteAmount;
-      return advanceTrailingStop({
+      return advanceTrailingStop(advanceProfitGuard({
         ...position,
         currentPrice: quote.price,
         unrealizedPnl: roundMoney(unrealizedPnl),
         unrealizedPnlPercent: roundPercent((unrealizedPnl / position.quoteAmount) * 100),
-      }, this.configuration);
+      }), this.configuration);
     });
   }
 
@@ -515,7 +516,7 @@ class InMemoryTradingEngine implements TradingEngine {
       baseQuantity: position.baseQuantity,
       referencePrice: position.currentPrice,
     });
-    await this.applySellFill(fill, exitReason);
+    await this.applySellFill(fill, exitReason === 'profit guard' ? 'protected profit' : exitReason);
     this.setVolatilityCooldown(position.symbol);
   }
 
@@ -542,6 +543,7 @@ class InMemoryTradingEngine implements TradingEngine {
         stopLossThresholdPercent: -this.configuration.stopLossPercent,
         takeProfitThresholdPercent: this.configuration.takeProfitPercent,
         trailingStopArmed: false,
+        profitGuardArmed: false,
       });
       this.record('position_opened', `Opened ${fill.symbol} with ${formatUsdt(fill.quoteAmount)}.`);
       this.persist();

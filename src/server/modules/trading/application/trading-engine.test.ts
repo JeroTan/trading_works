@@ -48,6 +48,30 @@ describe('TradingEngine', () => {
     expect(engine.snapshot()).toMatchObject({ status: 'running', cashBalance: 10 });
   });
 
+  it('protects a manual buy from falling back through break-even after a meaningful gain', async () => {
+    const engine = createTradingEngine({
+      marketData: new SequenceMarketData([
+        [quote('BTCUSDT', 100, 0)],
+        [quote('BTCUSDT', 100.6, 0)],
+        [quote('BTCUSDT', 100.1, 0)],
+      ]),
+      execution: new RecordingExecution(),
+      initialBalance: 20,
+      now: fixedNow,
+    });
+    await engine.executeManualOrder({ side: 'buy', symbol: 'BTCUSDT', quoteAmount: 10 });
+
+    await engine.runCycle();
+    expect(engine.snapshot().positions[0]).toMatchObject({
+      profitGuardArmed: true,
+      stopLossThresholdPercent: 0.2,
+    });
+    await engine.runCycle();
+
+    expect(engine.snapshot()).toMatchObject({ cashBalance: 20.01, positions: [] });
+    expect(engine.snapshot().activity.some((item) => item.message.includes('protected profit'))).toBe(true);
+  });
+
   it('sells all of a managed coin after manual confirmation', async () => {
     const execution = new RecordingExecution();
     const engine = createTradingEngine({
