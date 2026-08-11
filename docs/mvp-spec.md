@@ -21,7 +21,7 @@ Simple two-page automated crypto trading app for beginner use. Binance market da
 - Spot Testnet is optional. Guarded mainnet live execution requires explicit Start, account safeguards, and server risk ceilings.
 - Strategy samples eligible Binance USDT Spot markets on configured checks-per-window cadence.
 - Directed rolling min/max movement crossing Momentum Trigger opens strongest bounded candidates when capacity and balance permit.
-- Stop Loss, fixed Take Profit, or step-ratcheted Trailing Exit closes one Position.
+- Stop Loss, early Profit Guard, fixed Take Profit, or step-ratcheted Trailing Exit closes one Position.
 - Loss Limit halts entries and liquidates open Positions. Failed exits remain on close-only retry.
 - Pausing blocks new entries while Exit Supervisor continues protecting open Positions.
 - Auto Universe scans all Binance-eligible USDT Spot markets after stablecoin and leveraged-token exclusions; Watchlist mode uses selected eligible symbols.

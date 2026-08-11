@@ -2,7 +2,10 @@ import { LOSS_LIMIT_MAX_PERCENT, LOSS_LIMIT_MIN_PERCENT } from '@/shared/domain/
 
 import type { Position, TradingConfiguration } from './trading-session';
 
-export type PositionExitReason = 'take profit' | 'stop loss' | 'trailing stop';
+export type PositionExitReason = 'take profit' | 'stop loss' | 'profit guard' | 'trailing stop';
+
+export const PROFIT_GUARD_ACTIVATION_PERCENT = 0.5;
+export const PROFIT_GUARD_FLOOR_PERCENT = 0.2;
 
 export function calculateLossLimitDrawdownPercent(startingEquity: number, currentEquity: number) {
   return startingEquity === 0 ? 0 : ((startingEquity - currentEquity) / startingEquity) * 100;
@@ -17,12 +20,27 @@ export function getPositionExitReason(
   configuration: Pick<TradingConfiguration, 'trailingStopEnabled'>,
 ): PositionExitReason | null {
   if (position.unrealizedPnlPercent <= position.stopLossThresholdPercent) {
-    return position.trailingStopArmed ? 'trailing stop' : 'stop loss';
+    return position.trailingStopArmed
+      ? 'trailing stop'
+      : position.profitGuardArmed
+        ? 'profit guard'
+        : 'stop loss';
   }
   if (!configuration.trailingStopEnabled && position.unrealizedPnlPercent >= position.takeProfitThresholdPercent) {
     return 'take profit';
   }
   return null;
+}
+
+export function advanceProfitGuard(position: Position) {
+  if (position.profitGuardArmed || position.unrealizedPnlPercent < PROFIT_GUARD_ACTIVATION_PERCENT) {
+    return position;
+  }
+  return {
+    ...position,
+    profitGuardArmed: true,
+    stopLossThresholdPercent: Math.max(position.stopLossThresholdPercent, PROFIT_GUARD_FLOOR_PERCENT),
+  };
 }
 
 export function advanceTrailingStop(
