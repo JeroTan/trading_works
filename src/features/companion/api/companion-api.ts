@@ -11,6 +11,12 @@ export const companionApi = {
         history: history.slice(-10).map(({ role, content }) => ({ role, content })),
       }),
     }),
+  resolveProposal: (id: string, action: 'confirm' | 'cancel') =>
+    request<import('../types').ManualTradeProposal>(`/api/companion/trade-proposals/${encodeURIComponent(id)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action }),
+    }),
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

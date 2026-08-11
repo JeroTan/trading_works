@@ -5,7 +5,7 @@ Language for a read-only assistant that explains current automation without cont
 ## Language
 
 **Companion**:
-A read-only explainer that answers questions about Trading Session state, market observations, risk, and payout setup.
+An explainer that answers questions about Trading Session state, market observations, risk, and payout setup, and may prepare a non-executing Manual Trade Proposal.
 _Avoid_: Trader agent, trading bot, execution agent
 
 **Companion Question**:
@@ -23,6 +23,10 @@ _Avoid_: Autonomous decision, scheduled trade
 **Companion Inspection**:
 A read-only capability for observing Trading Session state, market movement, or canonical risk definitions.
 _Avoid_: AgentTools, action tool, trading tool
+
+**Proposal Tool**:
+A capability that converts a clear Operator request into a structured Manual Trade Proposal. It cannot confirm a proposal or place an Order.
+_Avoid_: Buy tool, execution tool, autonomous trade
 
 **Insight**:
 A plain-language observation about current market data, risk, or Trading Session activity.

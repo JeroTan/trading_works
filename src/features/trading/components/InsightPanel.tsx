@@ -1,5 +1,6 @@
-import { ArrowRight, Bot, CircleCheck, Clock3, ShieldCheck, Sparkles } from 'lucide-react';
+import { Bot, CircleCheck, Clock3, ShieldCheck, Sparkles } from 'lucide-react';
 
+import { InlineCompanion } from '@/features/companion/components/InlineCompanion';
 import { useCompanionStatus } from '@/features/companion/hooks/use-companion-status';
 
 import type { MarketQuote, TradingSnapshot } from '../types';
@@ -23,7 +24,7 @@ export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
             <span className="grid size-9 place-items-center rounded-lg bg-brand/10 text-brand" aria-hidden="true"><Sparkles className="size-4.5" strokeWidth={1.8} /></span>
             <div>
               <h2 className="text-sm font-semibold">AI market update</h2>
-              <p className="mt-0.5 text-xs text-ink-faint">Explains only — cannot trade</p>
+              <p className="mt-0.5 text-xs text-ink-faint">Chat and prepare trade drafts</p>
             </div>
           </div>
         </header>
@@ -32,12 +33,8 @@ export function InsightPanel({ snapshot, quotes }: InsightPanelProps) {
             <Bot aria-hidden="true" className="size-3" />
             {proactiveInsight ? 'Cloudflare AI' : 'Local summary'}
           </span>
-          <p className="mt-3 text-sm leading-6 text-ink">{insight}</p>
-          <p className="mt-3 text-xs leading-5 text-ink-faint">{status?.configured ? 'AI checks for important changes every five minutes while trading.' : 'AI turns on after Cloudflare account details are added.'} AI cannot buy, sell, or change safety settings.</p>
-          <a href="/companion" className="mt-4 flex min-h-11 items-center justify-between rounded-xl border border-line bg-surface-soft px-3 text-sm font-semibold text-ink-muted transition-colors duration-200 hover:border-line-strong hover:text-ink">
-            Ask AI companion
-            <ArrowRight aria-hidden="true" className="size-4" strokeWidth={1.8} />
-          </a>
+          <InlineCompanion initialAnswer={insight} />
+          <p className="mt-3 text-xs leading-5 text-ink-faint">{status?.configured ? 'AI checks for important changes every five minutes while trading.' : 'AI turns on after Cloudflare account details are added.'} Drafts cannot place orders or change safety settings.</p>
         </div>
       </section>
 

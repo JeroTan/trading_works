@@ -17,18 +17,18 @@ export interface CompanionService {
 export function createCompanionService({ getSnapshot, agent, now = () => new Date() }: CompanionServiceDependencies): CompanionService {
   return {
     async ask(question) {
-      const content = agent
+      const result = agent
         ? await agent.answer(question.message, question.history)
-        : createLocalAnswer(question.message, getSnapshot());
-      return { content, source: agent ? 'cloudflare' : 'local', createdAt: now().toISOString() };
+        : { content: createLocalAnswer(question.message, getSnapshot()) };
+      return { ...result, source: agent ? 'cloudflare' : 'local', createdAt: now().toISOString() };
     },
     async proactiveReview() {
       if (!agent) return null;
-      const content = await agent.answer(
+      const result = await agent.answer(
         'Review the running Trading Session. Use read-only tools. Report only the most important change, risk, or reason no trade occurred in at most three short sentences.',
         [],
       );
-      return { content, source: 'cloudflare', createdAt: now().toISOString() };
+      return { content: result.content, source: 'cloudflare', createdAt: now().toISOString() };
     },
     isConfigured: () => agent !== null,
   };
