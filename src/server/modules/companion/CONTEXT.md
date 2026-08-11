@@ -5,7 +5,7 @@ Language for a read-only assistant that explains current automation without cont
 ## Language
 
 **Companion**:
-An explainer that answers questions about Trading Session state, market observations, risk, and payout setup, and may prepare a non-executing Manual Trade Proposal.
+An explainer that answers questions about Trading Session state, market observations, risk, and payout setup, and may prepare a Manual Trade Proposal for Operator confirmation.
 _Avoid_: Trader agent, trading bot, execution agent
 
 **Companion Question**:

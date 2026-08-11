@@ -46,6 +46,7 @@ export interface TradingActivity {
     | 'session_paused'
     | 'session_halted'
     | 'position_opened'
+    | 'position_reduced'
     | 'position_closed'
     | 'scan_completed'
     | 'scan_failed';

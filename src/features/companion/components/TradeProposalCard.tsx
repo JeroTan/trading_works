@@ -1,4 +1,4 @@
-import { ArrowRight, CircleAlert } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 import type { ManualTradeProposal } from '../types';
 
@@ -19,17 +19,29 @@ export function TradeProposalCard({ proposal, pending, onResolve }: Props) {
         <span>{proposal.fromAsset}</span><ArrowRight aria-hidden="true" className="size-4 text-ink-faint"/><span>{proposal.toAsset}</span>
       </div>
       <p className="mt-1 text-sm text-ink">{amount}</p>
-      <p className="mt-2 flex gap-2 text-xs leading-5 text-ink-muted"><CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0"/>No Binance order will be sent in this tool-only phase. Accept saves approved draft for manual-trading feature.</p>
       {proposal.status === 'needs-confirmation' ? (
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button type="button" disabled={pending} onClick={() => onResolve('cancel')} className="min-h-11 rounded-lg border border-line px-3 text-xs font-semibold text-ink-muted hover:bg-surface-soft disabled:opacity-50">Cancel proposal</button>
           <button type="button" disabled={pending} onClick={() => onResolve('confirm')} className="min-h-11 rounded-lg bg-brand px-3 text-xs font-bold text-app-bg hover:bg-brand-strong disabled:opacity-50">Accept proposal</button>
         </div>
       ) : (
-        <p className="mt-3 text-xs font-semibold text-ink-muted" role="status">
-          {proposal.status === 'confirmed' ? 'Approved draft saved. No order was placed.' : 'Proposal cancelled.'}
-        </p>
+        <ProposalResult proposal={proposal} />
       )}
     </section>
   );
+}
+
+function ProposalResult({ proposal }: { proposal: ManualTradeProposal }) {
+  if (proposal.status === 'filled' && proposal.execution) {
+    return (
+      <p className="mt-3 text-xs font-semibold text-positive" role="status">
+        Trade complete · Received {proposal.execution.receivedAmount} {proposal.execution.receivedAsset}
+      </p>
+    );
+  }
+  if (proposal.status === 'failed') {
+    return <p className="mt-3 text-xs font-semibold leading-5 text-negative" role="alert">Trade not completed · {proposal.failure}</p>;
+  }
+  if (proposal.status === 'executing') return <p className="mt-3 text-xs font-semibold text-info" role="status">Sending trade…</p>;
+  return <p className="mt-3 text-xs font-semibold text-ink-muted" role="status">Proposal cancelled.</p>;
 }

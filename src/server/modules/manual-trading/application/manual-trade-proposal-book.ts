@@ -1,15 +1,17 @@
 import type { ManualTradeProposal, PrepareManualTrade } from '../domain/manual-trade-proposal';
+import type { ManualTradeExecutionPort } from '../ports/manual-trade-execution';
 
 interface Options {
   now?: () => Date;
   createId?: () => string;
   ttlMs?: number;
+  execute?: ManualTradeExecutionPort['execute'];
 }
 
 export interface ManualTradeProposalBook {
   prepare(input: PrepareManualTrade): ManualTradeProposal;
   get(id: string): ManualTradeProposal | null;
-  confirm(id: string): ManualTradeProposal;
+  confirm(id: string): Promise<ManualTradeProposal>;
   cancel(id: string): ManualTradeProposal;
 }
 
@@ -17,6 +19,9 @@ export function createManualTradeProposalBook({
   now = () => new Date(),
   createId = () => crypto.randomUUID(),
   ttlMs = 120_000,
+  execute = async () => {
+    throw new Error('Manual trade execution is unavailable.');
+  },
 }: Options = {}): ManualTradeProposalBook {
   const proposals = new Map<string, ManualTradeProposal>();
   return {
@@ -42,8 +47,23 @@ export function createManualTradeProposalBook({
       const proposal = proposals.get(id);
       return proposal ? clone(proposal) : null;
     },
-    confirm(id) {
-      return update(id, 'confirmed', proposals, now);
+    async confirm(id) {
+      const proposal = requireOpen(id, proposals, now);
+      proposals.set(id, { ...proposal, status: 'executing' });
+      try {
+        const execution = await execute(clone(proposal));
+        const filled: ManualTradeProposal = { ...proposal, status: 'filled', execution };
+        proposals.set(id, filled);
+        return clone(filled);
+      } catch (error) {
+        const failed: ManualTradeProposal = {
+          ...proposal,
+          status: 'failed',
+          failure: error instanceof Error ? error.message : 'Manual trade failed.',
+        };
+        proposals.set(id, failed);
+        return clone(failed);
+      }
     },
     cancel(id) {
       return update(id, 'cancelled', proposals, now);
@@ -53,7 +73,18 @@ export function createManualTradeProposalBook({
 
 function update(
   id: string,
-  status: 'confirmed' | 'cancelled',
+  status: 'cancelled',
+  proposals: Map<string, ManualTradeProposal>,
+  now: () => Date,
+) {
+  const proposal = requireOpen(id, proposals, now);
+  const updated = { ...proposal, status };
+  proposals.set(id, updated);
+  return clone(updated);
+}
+
+function requireOpen(
+  id: string,
   proposals: Map<string, ManualTradeProposal>,
   now: () => Date,
 ) {
@@ -61,9 +92,7 @@ function update(
   if (!proposal) throw new Error('Trade proposal was not found.');
   if (proposal.status !== 'needs-confirmation') throw new Error(`Trade proposal is already ${proposal.status}.`);
   if (Date.parse(proposal.expiresAt) <= now().getTime()) throw new Error('Trade proposal expired. Ask AI to prepare a new one.');
-  const updated = { ...proposal, status };
-  proposals.set(id, updated);
-  return clone(updated);
+  return proposal;
 }
 
 function asset(value: string) {

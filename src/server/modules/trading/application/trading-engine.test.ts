@@ -6,6 +6,66 @@ import type { MarketDataPort, MarketQuote, MarketScanRequest } from '../ports/ma
 import type { PersistedTradingState, TradingStateRepository } from '../ports/trading-state-repository';
 
 describe('TradingEngine', () => {
+  it('places a confirmed manual buy while automatic entries stay paused', async () => {
+    const execution = new RecordingExecution();
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 50_000, 0)]),
+      execution,
+      initialBalance: 20,
+      now: fixedNow,
+    });
+
+    const fill = await engine.executeManualOrder({
+      side: 'buy', symbol: 'BTCUSDT', quoteAmount: 10,
+    });
+
+    expect(fill).toMatchObject({ side: 'buy', symbol: 'BTCUSDT', quoteAmount: 10 });
+    expect(execution.requests).toEqual([
+      { side: 'buy', symbol: 'BTCUSDT', quoteAmount: 10, referencePrice: 50_000 },
+    ]);
+    expect(engine.snapshot()).toMatchObject({
+      status: 'paused',
+      cashBalance: 10,
+      positions: [{ symbol: 'BTCUSDT', quoteAmount: 10 }],
+    });
+  });
+
+  it('serializes a manual buy with a running automatic session', async () => {
+    const execution = new RecordingExecution();
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 50_000, 0)]),
+      execution,
+      initialBalance: 20,
+      now: fixedNow,
+    });
+    await engine.start();
+
+    await engine.executeManualOrder({ side: 'buy', symbol: 'BTCUSDT', quoteAmount: 10 });
+
+    expect(execution.requests).toEqual([
+      { side: 'buy', symbol: 'BTCUSDT', quoteAmount: 10, referencePrice: 50_000 },
+    ]);
+    expect(engine.snapshot()).toMatchObject({ status: 'running', cashBalance: 10 });
+  });
+
+  it('sells all of a managed coin after manual confirmation', async () => {
+    const execution = new RecordingExecution();
+    const engine = createTradingEngine({
+      marketData: new StaticMarketData([quote('BTCUSDT', 50_000, 0)]),
+      execution,
+      initialBalance: 20,
+      now: fixedNow,
+    });
+    await engine.executeManualOrder({ side: 'buy', symbol: 'BTCUSDT', quoteAmount: 10 });
+
+    const fill = await engine.executeManualOrder({
+      side: 'sell', symbol: 'BTCUSDT', baseQuantity: 'all',
+    });
+
+    expect(fill).toMatchObject({ side: 'sell', symbol: 'BTCUSDT', baseQuantity: 0.0002 });
+    expect(engine.snapshot()).toMatchObject({ cashBalance: 20, positions: [] });
+  });
+
   it('cannot start Orders in mainnet read-only mode', async () => {
     const engine = createTradingEngine({
       marketData: new StaticMarketData([quote('BTCUSDT', 64_000, 4)]),

@@ -12,6 +12,10 @@ export type OrderRequest =
       referencePrice: number;
     };
 
+export type ManualOrderRequest =
+  | { side: 'buy'; symbol: string; quoteAmount: number | 'all' }
+  | { side: 'sell'; symbol: string; baseQuantity: number | 'all' };
+
 export interface OrderFill {
   id: string;
   intentId?: string;

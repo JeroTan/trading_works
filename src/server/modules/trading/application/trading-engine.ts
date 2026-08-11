@@ -15,7 +15,7 @@ import {
   validateTradingConfiguration,
 } from '../domain/trading-policy';
 import { calculateEntryOrderSize } from '@/shared/domain/entry-sizing';
-import type { ExecutionPort } from '../ports/execution';
+import type { ExecutionPort, ManualOrderRequest, OrderFill } from '../ports/execution';
 import type { MarketDataPort, MarketQuote } from '../ports/market-data';
 import type { SchedulerPort } from '../ports/scheduler';
 import type { TradingStateRepository } from '../ports/trading-state-repository';
@@ -41,6 +41,7 @@ interface TradingRiskCeilings {
 export interface TradingEngine {
   start(): Promise<TradingSnapshot>;
   pause(): Promise<TradingSnapshot>;
+  executeManualOrder(request: ManualOrderRequest): Promise<OrderFill>;
   synchronizeCashBalance(cashBalance: number): TradingSnapshot;
   configure(configuration: Partial<TradingConfiguration>): TradingSnapshot;
   snapshot(): TradingSnapshot;
@@ -74,6 +75,7 @@ class InMemoryTradingEngine implements TradingEngine {
   private cancelSchedule: (() => void) | null = null;
   private readonly volatilityCooldowns = new Map<string, number>();
   private activeCycle: Promise<TradingSnapshot> | null = null;
+  private activeManualOrder: Promise<OrderFill> | null = null;
   private controlQueue: Promise<void> = Promise.resolve();
 
   constructor(dependencies: TradingEngineDependencies) {
@@ -136,6 +138,18 @@ class InMemoryTradingEngine implements TradingEngine {
     return this.enqueueControl(() => this.pauseTransition());
   }
 
+  executeManualOrder(request: ManualOrderRequest) {
+    return this.enqueueControl(async () => {
+      const operation = this.executeManualOrderTransition(request);
+      this.activeManualOrder = operation;
+      try {
+        return await operation;
+      } finally {
+        this.activeManualOrder = null;
+      }
+    });
+  }
+
   synchronizeCashBalance(cashBalance: number) {
     if (this.executionMode !== 'mainnet-live') {
       throw new Error('Cash synchronization is available only in mainnet live mode.');
@@ -195,10 +209,84 @@ class InMemoryTradingEngine implements TradingEngine {
     return this.snapshot();
   }
 
-  private enqueueControl(operation: () => Promise<TradingSnapshot>) {
+  private enqueueControl<T>(operation: () => Promise<T>) {
     const result = this.controlQueue.then(operation, operation);
     this.controlQueue = result.then(() => undefined, () => undefined);
     return result;
+  }
+
+  private async executeManualOrderTransition(request: ManualOrderRequest) {
+    if (this.executionMode === 'mainnet-readonly') {
+      throw new Error('Mainnet read-only mode cannot place a manual trade.');
+    }
+    if (this.activeCycle) await this.activeCycle;
+    await this.reconcileExecutionFills();
+    const symbol = normalizeManualSymbol(request.symbol);
+    const quotes = await this.marketData.scanMarkets({
+      universe: [symbol],
+      lookbackMinutes: this.configuration.lookbackMinutes,
+      includeSymbols: this.positions.map((position) => position.symbol),
+    });
+    const quote = quotes.find((item) => item.symbol === symbol);
+    if (!quote || quote.symbol !== symbol || !(quote.price > 0)) {
+      throw new Error(`${symbol} price is unavailable. No order was placed.`);
+    }
+    if (request.side === 'buy') {
+      if (this.status === 'halted') throw new Error('Trading is stopped by the loss limit. Manual buys are blocked.');
+      if (hasReachedLossLimit(this.lossLimitDrawdown(), this.configuration.lossLimitPercent)) {
+        throw new Error('Stop-after-losing limit is reached. Manual buys are blocked.');
+      }
+      if (this.positions.some((position) => position.symbol === symbol)) {
+        throw new Error(`${symbol} is already held. Buy-more orders are not supported yet.`);
+      }
+      if (this.positions.length >= this.configuration.maxOpenPositions) {
+        throw new Error('Maximum open trades reached. Close one before buying another coin.');
+      }
+      const quoteAmount = request.quoteAmount === 'all' ? this.cashBalance : request.quoteAmount;
+      requirePositiveAmount(quoteAmount, 'USDT amount');
+      if (quoteAmount > this.cashBalance) {
+        throw new Error(`Not enough USDT. Available: ${this.cashBalance.toFixed(2)} USDT.`);
+      }
+      const minimum = await this.execution.minimumBuyQuoteAmount?.(symbol) ?? 0;
+      if (quoteAmount < minimum) {
+        throw new Error(`${symbol} needs at least ${minimum.toFixed(2)} USDT.`);
+      }
+      const fill = await this.placeManagedOrder({
+        side: 'buy',
+        symbol,
+        quoteAmount,
+        referencePrice: quote.price,
+      });
+      await this.applyBuyFill(fill);
+      this.ensureSchedule();
+      return fill;
+    }
+    const position = this.positions.find((item) => item.symbol === symbol);
+    if (!position) throw new Error(`${symbol} is not held by this app.`);
+    const sellAll = request.baseQuantity === 'all';
+    const baseQuantity = request.baseQuantity === 'all' ? position.baseQuantity : request.baseQuantity;
+    requirePositiveAmount(baseQuantity, `${symbol.replace(/USDT$/, '')} amount`);
+    if (baseQuantity > position.baseQuantity) {
+      throw new Error(`Not enough ${symbol.replace(/USDT$/, '')}. Available: ${position.baseQuantity}.`);
+    }
+    const fill = await this.placeManagedOrder({
+      side: 'sell',
+      symbol,
+      baseQuantity,
+      referencePrice: quote.price,
+    });
+    if (sellAll) await this.applySellFill(fill, 'manual trade');
+    else await this.applyPartialManualSellFill(fill);
+    return fill;
+  }
+
+  private async placeManagedOrder(request: Parameters<ExecutionPort['placeOrder']>[0]) {
+    try {
+      return await this.execution.placeOrder(request);
+    } catch (error) {
+      if (this.hasPendingExecution()) this.ensureSchedule();
+      throw error;
+    }
   }
 
   configure(configuration: Partial<TradingConfiguration>) {
@@ -227,6 +315,14 @@ class InMemoryTradingEngine implements TradingEngine {
   }
 
   async runCycle() {
+    if (this.activeManualOrder) {
+      try {
+        await this.activeManualOrder;
+      } catch {
+        // Manual Order reports its own error; scheduled supervision continues.
+      }
+      return this.snapshot();
+    }
     const supervisesExits = (this.status === 'paused' || this.status === 'halted')
       && (this.positions.length > 0 || this.hasPendingExecution());
     if (this.status !== 'running' && !supervisesExits) {
@@ -466,6 +562,37 @@ class InMemoryTradingEngine implements TradingEngine {
     await this.execution.acknowledgeFill?.(fill);
   }
 
+  private async applyPartialManualSellFill(fill: Awaited<ReturnType<ExecutionPort['placeOrder']>>) {
+    const position = this.positions.find((item) => item.symbol === fill.symbol);
+    if (position) {
+      const soldRatio = Math.min(1, fill.baseQuantity / position.baseQuantity);
+      const releasedCost = position.quoteAmount * soldRatio;
+      const pnl = fill.quoteAmount - releasedCost;
+      const remainingBase = position.baseQuantity - fill.baseQuantity;
+      const remainingCost = position.quoteAmount - releasedCost;
+      this.cashBalance += fill.quoteAmount;
+      this.realizedPnl += pnl;
+      if (remainingBase <= 1e-12 || remainingCost <= 1e-8) {
+        this.positions = this.positions.filter((item) => item.symbol !== position.symbol);
+        this.record('position_closed', `Closed ${position.symbol} by manual trade for ${formatSignedUsdt(pnl)}.`);
+      } else {
+        const currentValue = remainingBase * fill.price;
+        const unrealizedPnl = currentValue - remainingCost;
+        this.positions = this.positions.map((item) => item.symbol === position.symbol ? {
+          ...item,
+          baseQuantity: remainingBase,
+          quoteAmount: remainingCost,
+          currentPrice: fill.price,
+          unrealizedPnl: roundMoney(unrealizedPnl),
+          unrealizedPnlPercent: roundPercent((unrealizedPnl / remainingCost) * 100),
+        } : item);
+        this.record('position_reduced', `Sold part of ${position.symbol} by manual trade for ${formatSignedUsdt(pnl)}.`);
+      }
+      this.persist();
+    }
+    await this.execution.acknowledgeFill?.(fill);
+  }
+
   private calculateEquity() {
     return this.cashBalance + this.positions.reduce((total, position) => total + position.baseQuantity * position.currentPrice, 0);
   }
@@ -538,6 +665,16 @@ class InMemoryTradingEngine implements TradingEngine {
 }
 
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
+
+function normalizeManualSymbol(value: string) {
+  const symbol = value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{2,16}USDT$/.test(symbol)) throw new Error('Manual trading supports Binance USDT pairs only.');
+  return symbol;
+}
+
+function requirePositiveAmount(value: number, label: string) {
+  if (!(value > 0) || !Number.isFinite(value)) throw new Error(`${label} must be greater than zero.`);
+}
 const roundPercent = (value: number) => Math.round(value * 100) / 100;
 const formatUsdt = (value: number) => `${roundMoney(value).toFixed(2)} USDT`;
 const formatSignedUsdt = (value: number) => `${value >= 0 ? '+' : ''}${roundMoney(value).toFixed(2)} USDT`;

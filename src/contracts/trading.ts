@@ -90,7 +90,7 @@ export interface Position {
 
 export interface TradingActivity {
   id: string;
-  type: 'session_started' | 'session_paused' | 'session_halted' | 'position_opened' | 'position_closed' | 'scan_completed' | 'scan_failed';
+  type: 'session_started' | 'session_paused' | 'session_halted' | 'position_opened' | 'position_reduced' | 'position_closed' | 'scan_completed' | 'scan_failed';
   message: string;
   occurredAt: string;
 }
