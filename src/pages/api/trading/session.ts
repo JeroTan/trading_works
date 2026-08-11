@@ -4,10 +4,11 @@ import { z } from 'zod';
 import { getTradingRuntime } from '@/server/bootstrap/trading-runtime';
 import { errorMessage, json, problem } from '@/server/http/responses';
 import { toTradingSnapshotContract } from '@/server/http/trading-mappers';
+import { LOSS_LIMIT_MAX_PERCENT, LOSS_LIMIT_MIN_PERCENT } from '@/shared/domain/loss-limit';
 
 const configurationSchema = z
   .object({
-    lossLimitPercent: z.number().min(0.5).max(50).optional(),
+    lossLimitPercent: z.number().min(LOSS_LIMIT_MIN_PERCENT).max(LOSS_LIMIT_MAX_PERCENT).optional(),
     autoUniverse: z.boolean().optional(),
     watchlist: z.array(z.string().trim().regex(/^[A-Za-z0-9]{1,16}USDT$/i)).max(20).optional(),
     payoutDestination: z.enum(['binance', 'maya', 'gcash', 'card']).optional(),

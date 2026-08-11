@@ -3,6 +3,11 @@ import { useEffect, useState } from 'react';
 
 import type { DisplayCurrency } from '@/features/display-currency/display-currency';
 import { calculateEntryOrderSize } from '@/shared/domain/entry-sizing';
+import {
+  LOSS_LIMIT_MAX_PERCENT,
+  LOSS_LIMIT_MIN_PERCENT,
+  needsHighLossLimitWarning,
+} from '@/shared/domain/loss-limit';
 
 import type { TradingConfiguration, TradingSnapshot } from '../types';
 
@@ -32,7 +37,18 @@ export function SessionControls({ snapshot, pending, displayCurrency, displayRat
   const closingAfterHalt = snapshot.status === 'halted' && snapshot.positions.length > 0;
   const saveLossLimit = () => {
     const next = Number(lossLimit);
-    if (Number.isFinite(next) && next >= 0.5 && next <= 50 && next !== snapshot.configuration.lossLimitPercent) {
+    if (
+      Number.isFinite(next)
+      && next >= LOSS_LIMIT_MIN_PERCENT
+      && next <= LOSS_LIMIT_MAX_PERCENT
+      && next !== snapshot.configuration.lossLimitPercent
+    ) {
+      if (needsHighLossLimitWarning(next) && !window.confirm(
+        `This setting waits until your money has fallen about ${next}% before automatic trading stops and sells held coins. You could lose more during fast price changes. Save this setting?`,
+      )) {
+        setLossLimit(String(snapshot.configuration.lossLimitPercent));
+        return;
+      }
       void onConfiguration({ lossLimitPercent: next });
     } else {
       setLossLimit(String(snapshot.configuration.lossLimitPercent));
@@ -174,8 +190,8 @@ export function SessionControls({ snapshot, pending, displayCurrency, displayRat
                   onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
                   type="number"
                   inputMode="decimal"
-                  min="0.5"
-                  max="50"
+                  min={LOSS_LIMIT_MIN_PERCENT}
+                  max={LOSS_LIMIT_MAX_PERCENT}
                   step="0.5"
                   aria-describedby="loss-limit-help"
                   className="w-full bg-transparent text-right font-mono text-sm text-ink outline-none"

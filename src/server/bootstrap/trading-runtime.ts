@@ -17,6 +17,7 @@ import {
   createUnavailablePullbackResearchService,
   type PullbackResearchService,
 } from '@/server/modules/strategy-research/application/pullback-research-service';
+import { LOSS_LIMIT_MAX_PERCENT } from '@/shared/domain/loss-limit';
 
 import { readRuntimeEnvironment } from './runtime-environment';
 
@@ -71,7 +72,7 @@ function createTradingRuntime(): TradingRuntime {
     executionMode,
     initialBalance: executionMode === 'mainnet-readonly' || executionMode === 'mainnet-live' ? 0 : undefined,
     riskCeilings: executionMode === 'mainnet-live'
-      ? { orderSize: liveMaxOrderUsdt, maxOpenPositions: 1, lossLimitPercent: 5 }
+      ? { orderSize: liveMaxOrderUsdt, maxOpenPositions: 1, lossLimitPercent: LOSS_LIMIT_MAX_PERCENT }
       : undefined,
     scheduler: new NodeScheduler(),
     stateRepository: repository,

@@ -1,3 +1,5 @@
+import { LOSS_LIMIT_MAX_PERCENT, LOSS_LIMIT_MIN_PERCENT } from '@/shared/domain/loss-limit';
+
 import type { Position, TradingConfiguration } from './trading-session';
 
 export type PositionExitReason = 'take profit' | 'stop loss' | 'trailing stop';
@@ -51,7 +53,7 @@ export function validateTradingConfiguration(configuration: TradingConfiguration
     throw new Error('positionSizingMode must be fixed or dynamic.');
   }
   const ranges: Array<[keyof TradingConfiguration, number, number]> = [
-    ['lossLimitPercent', 0.5, 50],
+    ['lossLimitPercent', LOSS_LIMIT_MIN_PERCENT, LOSS_LIMIT_MAX_PERCENT],
     ['orderSize', 10, 100_000],
     ['momentumTriggerPercent', 0.1, 100],
     ['lookbackMinutes', 1, 60],

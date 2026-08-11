@@ -119,13 +119,14 @@ describe('TradingEngine', () => {
       execution: new RecordingExecution(),
       executionMode: 'mainnet-live',
       initialBalance: 0,
-      riskCeilings: { orderSize: 10, maxOpenPositions: 1, lossLimitPercent: 5 },
+      riskCeilings: { orderSize: 10, maxOpenPositions: 1, lossLimitPercent: 50 },
     });
 
     expect(engine.snapshot().configuration).toMatchObject({ orderSize: 10, maxOpenPositions: 1, lossLimitPercent: 5 });
     expect(() => engine.configure({ orderSize: 10.01 })).toThrow('orderSize exceeds server risk ceiling of 10');
     expect(() => engine.configure({ maxOpenPositions: 2 })).toThrow('maxOpenPositions exceeds server risk ceiling of 1');
-    expect(() => engine.configure({ lossLimitPercent: 5.5 })).toThrow('lossLimitPercent exceeds server risk ceiling of 5');
+    expect(engine.configure({ lossLimitPercent: 50 }).configuration.lossLimitPercent).toBe(50);
+    expect(() => engine.configure({ lossLimitPercent: 50.01 })).toThrow('lossLimitPercent must be between 1 and 50');
   });
 
   it('opens a paper position when a market crosses the configured momentum trigger', async () => {
@@ -193,18 +194,18 @@ describe('TradingEngine', () => {
   it('halts the whole session and liquidates positions when equity reaches the Loss Limit', async () => {
     const marketData = new SequenceMarketData([
       [quote('BTCUSDT', 100, 3.8)],
-      [quote('BTCUSDT', 94, -6)],
+      [quote('BTCUSDT', 90, -10)],
     ]);
     const engine = createTradingEngine({ marketData, execution: new RecordingExecution(), now: fixedNow });
-    engine.configure({ lossLimitPercent: 0.5 });
+    engine.configure({ lossLimitPercent: 1 });
 
     await engine.start();
     await engine.runCycle();
 
     expect(engine.snapshot()).toMatchObject({
       status: 'halted',
-      cashBalance: 994,
-      haltReason: 'Loss Limit reached (0.60%).',
+      cashBalance: 990,
+      haltReason: 'Loss Limit reached (1.00%).',
       positions: [],
     });
   });
@@ -212,18 +213,18 @@ describe('TradingEngine', () => {
   it('halts at the exact Loss Limit boundary', async () => {
     const marketData = new SequenceMarketData([
       [quote('BTCUSDT', 100, 3.8)],
-      [quote('BTCUSDT', 95, -5)],
+      [quote('BTCUSDT', 90, -10)],
     ]);
     const engine = createTradingEngine({ marketData, execution: new RecordingExecution(), now: fixedNow });
-    engine.configure({ lossLimitPercent: 0.5, stopLossPercent: 10 });
+    engine.configure({ lossLimitPercent: 1, stopLossPercent: 10 });
 
     await engine.start();
     await engine.runCycle();
 
     expect(engine.snapshot()).toMatchObject({
       status: 'halted',
-      cashBalance: 995,
-      haltReason: 'Loss Limit reached (0.50%).',
+      cashBalance: 990,
+      haltReason: 'Loss Limit reached (1.00%).',
       positions: [],
     });
   });
@@ -231,18 +232,18 @@ describe('TradingEngine', () => {
   it('liquidates aggregate losses before individual Stop Loss thresholds', async () => {
     const marketData = new SequenceMarketData([
       [quote('BTCUSDT', 100, 4), quote('ETHUSDT', 100, 4), quote('SOLUSDT', 100, 4)],
-      [quote('BTCUSDT', 98, -2), quote('ETHUSDT', 98, -2), quote('SOLUSDT', 98, -2)],
+      [quote('BTCUSDT', 96, -4), quote('ETHUSDT', 96, -4), quote('SOLUSDT', 96, -4)],
     ]);
     const engine = createTradingEngine({ marketData, execution: new RecordingExecution(), now: fixedNow });
-    engine.configure({ lossLimitPercent: 0.5, stopLossPercent: 3 });
+    engine.configure({ lossLimitPercent: 1, stopLossPercent: 5 });
 
     await engine.start();
     await engine.runCycle();
 
     expect(engine.snapshot()).toMatchObject({
       status: 'halted',
-      cashBalance: 994,
-      realizedPnl: -6,
+      cashBalance: 988,
+      realizedPnl: -12,
       positions: [],
     });
   });
@@ -250,10 +251,10 @@ describe('TradingEngine', () => {
   it('halts immediately and keeps retryable positions when a Loss Limit exit fails', async () => {
     const marketData = new SequenceMarketData([
       [quote('BTCUSDT', 100, 4)],
-      [quote('BTCUSDT', 94, -6)],
+      [quote('BTCUSDT', 90, -10)],
     ]);
     const engine = createTradingEngine({ marketData, execution: new FailingSellExecution(), now: fixedNow });
-    engine.configure({ lossLimitPercent: 0.5 });
+    engine.configure({ lossLimitPercent: 1 });
 
     await engine.start();
     await engine.runCycle();
@@ -269,12 +270,12 @@ describe('TradingEngine', () => {
       [quote('BTCUSDT', 96, -4)],
     ]);
     const engine = createTradingEngine({ marketData, execution: new SlippageSellExecution(), now: fixedNow });
-    engine.configure({ lossLimitPercent: 0.5, stopLossPercent: 3 });
+    engine.configure({ lossLimitPercent: 1, stopLossPercent: 3 });
 
     await engine.start();
     await engine.runCycle();
 
-    expect(engine.snapshot()).toMatchObject({ status: 'halted', cashBalance: 994, realizedPnl: -6 });
+    expect(engine.snapshot()).toMatchObject({ status: 'halted', cashBalance: 989, realizedPnl: -11 });
   });
 
   it('preserves Loss Limit baseline when a paused session resumes', async () => {
@@ -548,13 +549,13 @@ describe('TradingEngine', () => {
     const engine = createTradingEngine({
       marketData: new SequenceMarketData([
         [quote('BTCUSDT', 100, 4)],
-        [quote('BTCUSDT', 94, -6)],
-        [quote('BTCUSDT', 94, -6)],
+        [quote('BTCUSDT', 90, -10)],
+        [quote('BTCUSDT', 90, -10)],
       ]),
       execution: new RecordingExecution(),
       now: fixedNow,
     });
-    engine.configure({ lossLimitPercent: 0.5 });
+    engine.configure({ lossLimitPercent: 1 });
 
     await engine.start();
     await engine.runCycle();
@@ -562,9 +563,9 @@ describe('TradingEngine', () => {
 
     expect(engine.snapshot()).toMatchObject({
       status: 'running',
-      cashBalance: 994,
-      equity: 994,
-      startingEquity: 994,
+      cashBalance: 990,
+      equity: 990,
+      startingEquity: 990,
       realizedPnl: 0,
       haltReason: null,
     });
@@ -574,13 +575,13 @@ describe('TradingEngine', () => {
     const engine = createTradingEngine({
       marketData: new SequenceMarketData([
         [quote('BTCUSDT', 100, 4)],
-        [quote('BTCUSDT', 94, -6)],
-        [quote('BTCUSDT', 94, -6)],
+        [quote('BTCUSDT', 90, -10)],
+        [quote('BTCUSDT', 90, -10)],
       ]),
       execution: new FailOnceSellExecution(),
       now: fixedNow,
     });
-    engine.configure({ lossLimitPercent: 0.5 });
+    engine.configure({ lossLimitPercent: 1 });
 
     await engine.start();
     await engine.runCycle();
@@ -588,7 +589,7 @@ describe('TradingEngine', () => {
 
     await engine.runCycle();
 
-    expect(engine.snapshot()).toMatchObject({ status: 'halted', cashBalance: 994, positions: [] });
+    expect(engine.snapshot()).toMatchObject({ status: 'halted', cashBalance: 990, positions: [] });
     await expect(engine.start()).resolves.toMatchObject({ status: 'running' });
   });
 
@@ -839,8 +840,8 @@ class SlippageSellExecution extends RecordingExecution {
     return Promise.resolve({
       id: 'paper-slippage',
       ...request,
-      quoteAmount: request.baseQuantity * 94,
-      price: 94,
+      quoteAmount: request.baseQuantity * 89,
+      price: 89,
       filledAt: fixedNow().toISOString(),
     });
   }
